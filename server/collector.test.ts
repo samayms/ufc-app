@@ -699,6 +699,159 @@ describe.skipIf(!localhostAvailable)(
     connection.close();
   });
 
+  it("serves the push-notification API contract end to end", async () => {
+    const connection = new Database(":memory:");
+    const db = drizzle(connection, { schema });
+    migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+    db.insert(schema.events).values({ id: "e1", name: "UFC 300" }).run();
+    db.insert(schema.bouts).values({ id: "bout-main", eventId: "e1" }).run();
+
+    const collector = await createCollector({
+      env: { DATA_MODE: "fixture", COLLECTOR_PORT: "0" },
+      storage: new MemoryStorage(),
+      sse: { heartbeatMs: 50, flushIntervalMs: 0 },
+      db,
+    });
+    collectors.push(collector);
+    const port = await collector.start();
+    const base = `http://127.0.0.1:${port}`;
+
+    // No VAPID keys configured in this test's env, so the feature is
+    // "unavailable" — the frontend's documented way of detecting that.
+    const publicKeyResponse = await fetch(`${base}/api/push/public-key`);
+    expect(publicKeyResponse.status).toBe(200);
+    await expect(publicKeyResponse.json()).resolves.toEqual({
+      publicKey: null,
+    });
+
+    const subscribeResponse = await fetch(`${base}/api/push/subscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        subscription: {
+          endpoint: "https://push.example/device-1",
+          keys: { p256dh: "p256dh-value", auth: "auth-value" },
+        },
+      }),
+    });
+    expect(subscribeResponse.status).toBe(200);
+    const { subscriptionId } = (await subscribeResponse.json()) as {
+      subscriptionId: number;
+    };
+    expect(typeof subscriptionId).toBe("number");
+
+    // Re-subscribing the same endpoint upserts rather than duplicating.
+    const resubscribeResponse = await fetch(`${base}/api/push/subscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        subscription: {
+          endpoint: "https://push.example/device-1",
+          keys: { p256dh: "p256dh-value-2", auth: "auth-value-2" },
+        },
+      }),
+    });
+    expect(resubscribeResponse.status).toBe(200);
+    await expect(resubscribeResponse.json()).resolves.toEqual({
+      subscriptionId,
+    });
+
+    const armMissingResponse = await fetch(`${base}/api/push/arm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: "https://push.example/unknown-device",
+        boutId: "bout-main",
+      }),
+    });
+    expect(armMissingResponse.status).toBe(404);
+
+    const armResponse = await fetch(`${base}/api/push/arm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: "https://push.example/device-1",
+        boutId: "bout-main",
+      }),
+    });
+    expect(armResponse.status).toBe(200);
+    await expect(armResponse.json()).resolves.toEqual({ armed: true });
+
+    // Arming the same (endpoint, boutId) pair again is idempotent.
+    const armAgainResponse = await fetch(`${base}/api/push/arm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: "https://push.example/device-1",
+        boutId: "bout-main",
+      }),
+    });
+    expect(armAgainResponse.status).toBe(200);
+
+    const armedResponse = await fetch(
+      `${base}/api/push/armed?endpoint=${encodeURIComponent(
+        "https://push.example/device-1",
+      )}`,
+    );
+    expect(armedResponse.status).toBe(200);
+    await expect(armedResponse.json()).resolves.toEqual({
+      boutIds: ["bout-main"],
+    });
+
+    const armedUnknownResponse = await fetch(
+      `${base}/api/push/armed?endpoint=${encodeURIComponent(
+        "https://push.example/never-subscribed",
+      )}`,
+    );
+    expect(armedUnknownResponse.status).toBe(200);
+    await expect(armedUnknownResponse.json()).resolves.toEqual({
+      boutIds: [],
+    });
+
+    const disarmResponse = await fetch(`${base}/api/push/disarm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: "https://push.example/device-1",
+        boutId: "bout-main",
+      }),
+    });
+    expect(disarmResponse.status).toBe(200);
+    await expect(disarmResponse.json()).resolves.toEqual({ armed: false });
+
+    // Disarming an already-disarmed pair is idempotent, not an error.
+    const disarmAgainResponse = await fetch(`${base}/api/push/disarm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: "https://push.example/device-1",
+        boutId: "bout-main",
+      }),
+    });
+    expect(disarmAgainResponse.status).toBe(200);
+
+    const afterDisarmResponse = await fetch(
+      `${base}/api/push/armed?endpoint=${encodeURIComponent(
+        "https://push.example/device-1",
+      )}`,
+    );
+    await expect(afterDisarmResponse.json()).resolves.toEqual({
+      boutIds: [],
+    });
+
+    const malformedSubscribeResponse = await fetch(
+      `${base}/api/push/subscribe`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription: { endpoint: "only-endpoint" } }),
+      },
+    );
+    expect(malformedSubscribeResponse.status).toBe(400);
+
+    connection.close();
+  });
+
   it("leaves the lifecycle driver stopped by default in fixture mode", async () => {
     const { collector } = await startCollector();
 

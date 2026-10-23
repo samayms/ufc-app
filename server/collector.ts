@@ -7,6 +7,7 @@ import {
 } from "node:http";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { and, eq } from "drizzle-orm";
 import type {
   Bout,
   BoutView,
@@ -163,6 +164,10 @@ import { TheOddsApiRoundJob } from "./theOddsApiJob.ts";
 import { isEventCalendarDay } from "./espnPollingSchedule.ts";
 import { serveStaticSpa } from "./staticSpa.ts";
 import { getDb, type AppDatabase } from "./db/client.ts";
+import {
+  fightNotificationArms,
+  pushSubscriptions,
+} from "./db/schema.ts";
 import { persistDashboardState } from "./eventPersistence.ts";
 import {
   listArchivedEvents,
@@ -765,6 +770,57 @@ function parseMappingOverride(value: unknown): ManualBoutMappingOverride {
     internalBoutId: value.internalBoutId,
     externalRef: { source: source as SourceId, id },
   };
+}
+
+interface PushSubscriptionBody {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+function parsePushSubscriptionBody(value: unknown): PushSubscriptionBody {
+  if (
+    !isRecord(value) ||
+    !isRecord(value.subscription) ||
+    typeof value.subscription.endpoint !== "string" ||
+    value.subscription.endpoint.trim().length === 0 ||
+    !isRecord(value.subscription.keys) ||
+    typeof value.subscription.keys.p256dh !== "string" ||
+    value.subscription.keys.p256dh.trim().length === 0 ||
+    typeof value.subscription.keys.auth !== "string" ||
+    value.subscription.keys.auth.trim().length === 0
+  ) {
+    throw new HttpRequestError(
+      400,
+      "Body must be { subscription: { endpoint, keys: { p256dh, auth } } }",
+    );
+  }
+  return {
+    endpoint: value.subscription.endpoint,
+    p256dh: value.subscription.keys.p256dh,
+    auth: value.subscription.keys.auth,
+  };
+}
+
+interface PushArmBody {
+  endpoint: string;
+  boutId: string;
+}
+
+function parsePushArmBody(value: unknown): PushArmBody {
+  if (
+    !isRecord(value) ||
+    typeof value.endpoint !== "string" ||
+    value.endpoint.trim().length === 0 ||
+    typeof value.boutId !== "string" ||
+    value.boutId.trim().length === 0
+  ) {
+    throw new HttpRequestError(
+      400,
+      "Body must be { endpoint, boutId }",
+    );
+  }
+  return { endpoint: value.endpoint, boutId: value.boutId };
 }
 
 function listen(server: Server, port: number, host: string): Promise<number> {
@@ -1972,6 +2028,128 @@ export async function createCollector(
         mapping,
       });
       sendJson(response, 200, { mapping }, secrets);
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/push/public-key") {
+      sendJson(
+        response,
+        200,
+        { publicKey: config.push.publicKey ?? null },
+        secrets,
+      );
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/api/push/subscribe") {
+      const { endpoint, p256dh, auth } = parsePushSubscriptionBody(
+        await readJsonBody(request),
+      );
+      const db = persistenceDb ?? getDb();
+      const existing = db
+        .select({ id: pushSubscriptions.id })
+        .from(pushSubscriptions)
+        .where(eq(pushSubscriptions.endpoint, endpoint))
+        .get();
+      let subscriptionId: number;
+      if (existing) {
+        db.update(pushSubscriptions)
+          .set({ p256dh, auth })
+          .where(eq(pushSubscriptions.id, existing.id))
+          .run();
+        subscriptionId = existing.id;
+      } else {
+        const inserted = db
+          .insert(pushSubscriptions)
+          .values({ endpoint, p256dh, auth })
+          .run();
+        subscriptionId = Number(inserted.lastInsertRowid);
+      }
+      sendJson(response, 200, { subscriptionId }, secrets);
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/api/push/arm") {
+      const { endpoint, boutId } = parsePushArmBody(
+        await readJsonBody(request),
+      );
+      const db = persistenceDb ?? getDb();
+      const subscription = db
+        .select({ id: pushSubscriptions.id })
+        .from(pushSubscriptions)
+        .where(eq(pushSubscriptions.endpoint, endpoint))
+        .get();
+      if (!subscription) {
+        throw new HttpRequestError(
+          404,
+          "No push subscription is registered for that endpoint",
+        );
+      }
+      const existingArm = db
+        .select({ id: fightNotificationArms.id })
+        .from(fightNotificationArms)
+        .where(
+          and(
+            eq(fightNotificationArms.boutId, boutId),
+            eq(fightNotificationArms.subscriptionId, subscription.id),
+          ),
+        )
+        .get();
+      if (!existingArm) {
+        db.insert(fightNotificationArms)
+          .values({ boutId, subscriptionId: subscription.id })
+          .run();
+      }
+      sendJson(response, 200, { armed: true }, secrets);
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/api/push/disarm") {
+      const { endpoint, boutId } = parsePushArmBody(
+        await readJsonBody(request),
+      );
+      const db = persistenceDb ?? getDb();
+      const subscription = db
+        .select({ id: pushSubscriptions.id })
+        .from(pushSubscriptions)
+        .where(eq(pushSubscriptions.endpoint, endpoint))
+        .get();
+      if (subscription) {
+        db.delete(fightNotificationArms)
+          .where(
+            and(
+              eq(fightNotificationArms.boutId, boutId),
+              eq(fightNotificationArms.subscriptionId, subscription.id),
+            ),
+          )
+          .run();
+      }
+      sendJson(response, 200, { armed: false }, secrets);
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/api/push/armed") {
+      const endpoint = url.searchParams.get("endpoint");
+      if (!endpoint) {
+        throw new HttpRequestError(400, "endpoint query parameter is required");
+      }
+      const db = persistenceDb ?? getDb();
+      const subscription = db
+        .select({ id: pushSubscriptions.id })
+        .from(pushSubscriptions)
+        .where(eq(pushSubscriptions.endpoint, endpoint))
+        .get();
+      if (!subscription) {
+        sendJson(response, 200, { boutIds: [] }, secrets);
+        return;
+      }
+      const arms = db
+        .select({ boutId: fightNotificationArms.boutId })
+        .from(fightNotificationArms)
+        .where(eq(fightNotificationArms.subscriptionId, subscription.id))
+        .all();
+      sendJson(
+        response,
+        200,
+        { boutIds: arms.map((arm) => arm.boutId) },
+        secrets,
+      );
       return;
     }
 
