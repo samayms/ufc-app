@@ -108,6 +108,10 @@ import {
   type SsePushOptions,
 } from "./push.ts";
 import { ReviewRegistry } from "./review.ts";
+import {
+  configureVapid,
+  sendFightStartNotification,
+} from "./pushNotifications.ts";
 import type { QuotaPolicy } from "./quota.ts";
 import {
   TerminalRoundJobError,
@@ -800,6 +804,7 @@ export async function createCollector(
   options: CreateCollectorOptions = {},
 ): Promise<Collector> {
   const config = loadConfig(options.env);
+  configureVapid(config);
   const storage =
     options.storage ?? new JsonlStorage(config.persistencePath);
   await compactCollectorStateStream(storage);
@@ -1718,6 +1723,23 @@ export async function createCollector(
   };
 
   unsubscribers.push(
+    // Separate subscription from the one below — kept side-by-side rather
+    // than merged into it so each concern (dashboard persistence vs. the
+    // owner's armed fight-start push) can be reasoned about independently.
+    eventBus.subscribe("FIGHT_STARTED", (event) => {
+      // Guarded here (not just inside sendFightStartNotification) so an
+      // unconfigured deployment never opens a database connection at all
+      // for this path — `persistenceDb ?? getDb()` would otherwise touch
+      // disk on every fight start even with push unused.
+      if (!config.push.publicKey || !config.push.privateKey) return;
+      void sendFightStartNotification(
+        persistenceDb ?? getDb(),
+        event.boutId,
+        event.detectedAt,
+      ).catch((error) => {
+        console.warn("[push] Failed to process FIGHT_STARTED:", error);
+      });
+    }),
     eventBus.subscribe("FIGHT_STARTED", (event) => {
       // Lock the fighter snapshot for this bout as close to fight-start as
       // possible instead of waiting up to persistenceIntervalMs for the
