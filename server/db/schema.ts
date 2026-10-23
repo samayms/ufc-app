@@ -386,3 +386,43 @@ export const lifecycleEvents = sqliteTable(
     index("lifecycle_events_event_id_idx").on(table.eventId),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Web Push subscriptions / fight-arm notifications
+// ---------------------------------------------------------------------------
+
+export const pushSubscriptions = sqliteTable("push_subscriptions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(current_timestamp)`),
+});
+
+export const fightNotificationArms = sqliteTable(
+  "fight_notification_arms",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    boutId: text("bout_id")
+      .notNull()
+      .references(() => bouts.id, { onDelete: "cascade" }),
+    subscriptionId: integer("subscription_id")
+      .notNull()
+      .references(() => pushSubscriptions.id, { onDelete: "cascade" }),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(current_timestamp)`),
+  },
+  (table) => [
+    unique("fight_notification_arms_bout_subscription_unique").on(
+      table.boutId,
+      table.subscriptionId,
+    ),
+    index("fight_notification_arms_bout_id_idx").on(table.boutId),
+    index("fight_notification_arms_subscription_id_idx").on(
+      table.subscriptionId,
+    ),
+  ],
+);
