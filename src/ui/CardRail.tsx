@@ -2,6 +2,7 @@ import type { Bout, BoutSegment } from "../schema.ts";
 import { FitText, MatchupCard } from "./MatchupCard.tsx";
 import { fmtFightPhase, fmtTime, WEIGHT_LABEL } from "./format.ts";
 import { isTbaMatchup } from "../lib/tbaFighter.ts";
+import type { LongPressPoint } from "../hooks/useLongPress.ts";
 import "./newComponents.css";
 
 const SEGMENT_LABEL = {
@@ -33,6 +34,8 @@ export function CardRail({
   photosByBoutId,
   segmentStartTimes,
   activeBoutId,
+  armedBoutIds,
+  onNotifyLongPress,
 }: {
   bouts: Bout[];
   selectedId: string;
@@ -43,6 +46,11 @@ export function CardRail({
   segmentStartTimes?: Partial<Record<BoutSegment, string>>;
   /** Current live bout, promoted above the card's static segment ordering. */
   activeBoutId?: string;
+  /** Bouts armed for a walkout notification on this device. */
+  armedBoutIds?: ReadonlySet<string>;
+  /** Long-pressing a not-yet-started bout opens the notify popover. Omit to
+   *  disable the gesture entirely (e.g. an archived card). */
+  onNotifyLongPress?: (boutId: string, point: LongPressPoint) => void;
 }) {
   const segments = ["main-card", "prelims", "early-prelims"] as const;
   const activeBout = activeBoutId === undefined
@@ -101,6 +109,12 @@ export function CardRail({
                       className="event-card-center-weight"
                       text={WEIGHT_LABEL[bout.weightClass] ?? ""}
                     />
+                  }
+                  notifyArmed={armedBoutIds?.has(bout.id)}
+                  onNotifyLongPress={
+                    bout.status === "upcoming" && onNotifyLongPress
+                      ? (point) => onNotifyLongPress(bout.id, point)
+                      : undefined
                   }
                 />
               );

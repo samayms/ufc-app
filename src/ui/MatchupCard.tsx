@@ -1,7 +1,9 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { Bell } from "lucide-react";
 import "./newComponents.css";
 import { useFighterPhoto } from "./fighterPhoto.ts";
 import { isTbaFighter } from "../lib/tbaFighter.ts";
+import { useLongPress, type LongPressPoint } from "../hooks/useLongPress.ts";
 
 /** Never shrink text past this fraction of its natural size — a label that
  * still doesn't fit at this size is left here and allowed to visually
@@ -208,6 +210,8 @@ export function MatchupCard({
   isSelected,
   onSelect,
   disabled,
+  notifyArmed,
+  onNotifyLongPress,
 }: {
   header?: ReactNode;
   red: MatchupFighterEntry | undefined;
@@ -225,15 +229,34 @@ export function MatchupCard({
   /** Renders the row as a non-interactive listing. Used for a matchup with
    *  an unannounced side, which has no fight screen worth opening. */
   disabled?: boolean;
+  /** Shows the quiet "you'll be notified for this one" bell. */
+  notifyArmed?: boolean;
+  /** Holding the row opens the notify popover at the touch point. Omit to
+   *  make this row a plain tap target (e.g. a bout that's already live). */
+  onNotifyLongPress?: (point: LongPressPoint) => void;
 }) {
+  const longPress = useLongPress(
+    disabled ? undefined : onNotifyLongPress,
+    onSelect,
+  );
   return (
     <button
       type="button"
       className={`event-card${isLive ? " is-live" : ""}${isSelected ? " is-selected" : ""}${disabled ? " is-unavailable" : ""}`}
-      onClick={disabled ? undefined : onSelect}
+      onClick={disabled ? undefined : longPress.onClick}
+      onPointerDown={disabled ? undefined : longPress.onPointerDown}
+      onPointerMove={disabled ? undefined : longPress.onPointerMove}
+      onPointerUp={disabled ? undefined : longPress.onPointerUp}
+      onPointerCancel={disabled ? undefined : longPress.onPointerCancel}
+      onContextMenu={disabled ? undefined : longPress.onContextMenu}
       disabled={disabled}
       aria-current={isSelected ? "true" : undefined}
     >
+      {notifyArmed && (
+        <span className="event-card-notify-indicator" aria-hidden="true">
+          <Bell size={12} fill="currentColor" />
+        </span>
+      )}
       {header && <div className="event-card-header">{header}</div>}
       <div className="event-card-matchup">
         <MatchupFighter

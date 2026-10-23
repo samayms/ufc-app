@@ -36,6 +36,10 @@ import {
   ScheduledFightPreview,
 } from "./ui/ScheduledFightPreview.tsx";
 import { ScorecardFeed } from "./ui/ScorecardFeed.tsx";
+import { NotifyPopover } from "./ui/NotifyPopover.tsx";
+import { useFightNotifications } from "./hooks/useFightNotifications.ts";
+import type { LongPressPoint } from "./hooks/useLongPress.ts";
+import type { ArmResult } from "./lib/push.ts";
 import { SkeletonRows } from "./ui/Skeleton.tsx";
 import {
   SectionTabs,
@@ -169,6 +173,33 @@ function prefersReducedMotion(): boolean {
 export default function App() {
   const dashboard = useDashboard();
   const state = dashboard.data;
+  const { armedBoutIds, arm, disarm } = useFightNotifications();
+  const [notifyPopover, setNotifyPopover] = useState<{
+    boutId: string;
+    point: LongPressPoint;
+    pending: boolean;
+    error?: Exclude<ArmResult, { ok: true }>["reason"];
+  } | null>(null);
+  const handleNotifyLongPress = (boutId: string, point: LongPressPoint) => {
+    setNotifyPopover({ boutId, point, pending: false });
+  };
+  const handleNotifyToggle = () => {
+    if (!notifyPopover) return;
+    const { boutId } = notifyPopover;
+    setNotifyPopover({ ...notifyPopover, pending: true, error: undefined });
+    const alreadyArmed = armedBoutIds.has(boutId);
+    void (alreadyArmed ? disarm(boutId).then(() => ({ ok: true as const })) : arm(boutId)).then(
+      (result) => {
+        if (result.ok) {
+          setNotifyPopover(null);
+          return;
+        }
+        setNotifyPopover((current) =>
+          current ? { ...current, pending: false, error: result.reason } : current,
+        );
+      },
+    );
+  };
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<AppTab>("fight");
   const [section, setSection] = useState<FightSection>("summary");
@@ -768,6 +799,8 @@ export default function App() {
             photosByBoutId={photosByBoutId}
             segmentStartTimes={event.segmentStartTimes}
             activeBoutId={live?.id}
+            armedBoutIds={armedBoutIds}
+            onNotifyLongPress={handleNotifyLongPress}
           />
         ) : isArchivedSelection ? (
           archivedEvent.data ? (
@@ -1036,6 +1069,8 @@ export default function App() {
                   : event.segmentStartTimes
               }
               activeBoutId={archivedSelectionId ? undefined : live?.id}
+              armedBoutIds={armedBoutIds}
+              onNotifyLongPress={handleNotifyLongPress}
             />
           </aside>
         )}
@@ -1057,6 +1092,16 @@ export default function App() {
       <div className="mobile-nav">
         <BottomNav active={tab} onChange={handleNavTabChange} />
       </div>
+      {notifyPopover && (
+        <NotifyPopover
+          anchor={notifyPopover.point}
+          armed={armedBoutIds.has(notifyPopover.boutId)}
+          pending={notifyPopover.pending}
+          error={notifyPopover.error}
+          onToggle={handleNotifyToggle}
+          onDismiss={() => setNotifyPopover(null)}
+        />
+      )}
     </div>
   );
 }

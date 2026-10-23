@@ -44,6 +44,7 @@
  * there instead. */
 
 .event-card {
+  position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -55,6 +56,20 @@
   background: var(--surface-2);
   text-align: left;
   transition: background 150ms ease;
+  /* Long-press arms a notification instead of selecting text/opening a
+     callout — holding the row should feel deliberate, not like a mistake. */
+  -webkit-touch-callout: none;
+}
+
+/* Quiet "you'll be notified for this one" marker — amber like the rest of
+   the market/odds notation, so it reads as the app's own signal rather than
+   a system badge bolted on top. */
+.event-card-notify-indicator {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-1);
+  display: flex;
+  color: var(--market);
 }
 
 .event-card:hover,

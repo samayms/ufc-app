@@ -63,6 +63,33 @@ describe("MatchupCard winner arrow", () => {
   });
 });
 
+describe("MatchupCard notify indicator", () => {
+  it("renders the bell only when armed", () => {
+    const armed = renderToStaticMarkup(
+      <MatchupCard
+        red={RED}
+        blue={BLUE}
+        center={<span>vs</span>}
+        isSelected={false}
+        onSelect={() => {}}
+        notifyArmed
+      />,
+    );
+    const unarmed = renderToStaticMarkup(
+      <MatchupCard
+        red={RED}
+        blue={BLUE}
+        center={<span>vs</span>}
+        isSelected={false}
+        onSelect={() => {}}
+      />,
+    );
+
+    expect(armed).toContain("event-card-notify-indicator");
+    expect(unarmed).not.toContain("event-card-notify-indicator");
+  });
+});
+
 describe("MatchupFighter winner tint", () => {
   it("tints only the winning corner's block, leaving the loser plain", () => {
     const redWon = renderToStaticMarkup(
