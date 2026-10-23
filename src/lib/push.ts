@@ -9,6 +9,8 @@
  * missing rather than silently doing nothing.
  */
 
+import { collectorBaseUrl } from "../store/collectorClient.ts";
+
 export type ArmResult =
   | { ok: true }
   | {
@@ -43,7 +45,7 @@ function urlBase64ToUint8Array(base64Url: string): Uint8Array {
 }
 
 async function getPushPublicKey(): Promise<string | null> {
-  const response = await fetch("/api/push/public-key");
+  const response = await fetch(`${collectorBaseUrl()}/api/push/public-key`);
   if (!response.ok) return null;
   const data = (await response.json()) as { publicKey: string | null };
   return data.publicKey;
@@ -82,7 +84,7 @@ async function ensureSubscription(): Promise<
     applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
   });
 
-  await fetch("/api/push/subscribe", {
+  await fetch(`${collectorBaseUrl()}/api/push/subscribe`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ subscription: subscription.toJSON() }),
@@ -95,7 +97,7 @@ export async function armFight(boutId: string): Promise<ArmResult> {
   const result = await ensureSubscription();
   if (!result.ok) return result;
 
-  const response = await fetch("/api/push/arm", {
+  const response = await fetch(`${collectorBaseUrl()}/api/push/arm`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ endpoint: result.subscription.endpoint, boutId }),
@@ -107,7 +109,7 @@ export async function armFight(boutId: string): Promise<ArmResult> {
 export async function disarmFight(boutId: string): Promise<void> {
   const subscription = await getExistingSubscription();
   if (!subscription) return;
-  await fetch("/api/push/disarm", {
+  await fetch(`${collectorBaseUrl()}/api/push/disarm`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ endpoint: subscription.endpoint, boutId }),
@@ -118,7 +120,7 @@ export async function fetchArmedBoutIds(): Promise<string[]> {
   const subscription = await getExistingSubscription();
   if (!subscription) return [];
   const response = await fetch(
-    `/api/push/armed?endpoint=${encodeURIComponent(subscription.endpoint)}`,
+    `${collectorBaseUrl()}/api/push/armed?endpoint=${encodeURIComponent(subscription.endpoint)}`,
   );
   if (!response.ok) return [];
   const data = (await response.json()) as { boutIds: string[] };
