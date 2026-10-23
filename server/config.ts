@@ -68,6 +68,17 @@ export interface CollectorConfig {
     enabled: boolean;
     model: string;
   };
+  /**
+   * Web Push (VAPID) configuration for fight-arm notifications. Both keys
+   * are optional and commonly undefined — the feature degrades to a no-op
+   * (server/pushNotifications.ts) rather than failing startup when they
+   * haven't been generated yet (scripts/generatePushKeys.mjs) or set.
+   */
+  push: {
+    publicKey?: string;
+    privateKey?: string;
+    subject: string;
+  };
   credentials: Readonly<Partial<Record<CredentialEnvName, string>>>;
 }
 
@@ -330,6 +341,15 @@ export function loadConfig(
     roundSummary: {
       enabled: parseOptionalBoolean(env, "ROUND_SUMMARY_ENABLED") ?? true,
       model: env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
+    },
+    push: {
+      ...(env.VAPID_PUBLIC_KEY?.trim()
+        ? { publicKey: env.VAPID_PUBLIC_KEY.trim() }
+        : {}),
+      ...(env.VAPID_PRIVATE_KEY?.trim()
+        ? { privateKey: env.VAPID_PRIVATE_KEY.trim() }
+        : {}),
+      subject: env.VAPID_SUBJECT?.trim() || "mailto:push@localhost",
     },
     credentials,
   };
