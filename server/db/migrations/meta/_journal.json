@@ -15,6 +15,13 @@
       "when": 1786133438469,
       "tag": "0001_married_shadow_king",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1792796431485,
+      "tag": "0002_puzzling_risque",
+      "breakpoints": true
     }
   ]
 }

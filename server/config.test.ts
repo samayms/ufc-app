@@ -30,8 +30,13 @@ describe("loadConfig", () => {
         enabled: true,
         model: DEFAULT_GEMINI_MODEL,
       },
+      push: {
+        subject: "mailto:push@localhost",
+      },
       credentials: {},
     });
+    expect(config.push.publicKey).toBeUndefined();
+    expect(config.push.privateKey).toBeUndefined();
   });
 
   it("parses collector timing, routing, and permission settings", () => {
@@ -50,6 +55,9 @@ describe("loadConfig", () => {
       PRE_EVENT_POLL_NON_EVENT_DAY_MS: "200",
       PRE_EVENT_POLL_EVENT_DAY_MS: "100",
       PRE_EVENT_POLL_RETRY_MS: "50",
+      VAPID_PUBLIC_KEY: "test-public-key",
+      VAPID_PRIVATE_KEY: "test-private-key",
+      VAPID_SUBJECT: "mailto:owner@example.com",
     });
 
     expect(config.port).toBe(0);
@@ -77,6 +85,11 @@ describe("loadConfig", () => {
       eventDay: 100,
     });
     expect(config.preEventPollRetryMs).toBe(50);
+    expect(config.push).toEqual({
+      publicKey: "test-public-key",
+      privateKey: "test-private-key",
+      subject: "mailto:owner@example.com",
+    });
   });
 
   it("defaults the lifecycle driver on for live mode and off for fixture mode", () => {
