@@ -120,6 +120,12 @@ body {
   font-size: var(--fs-base);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  /* App chrome, not a document — nothing here is meant to be selected, and
+     leaving selection on is what turns a long-press into iOS's text-select
+     magnifier instead of this app's own long-press gestures. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 /* Data stays aligned without adopting a code-like monospace voice. */
