@@ -1234,35 +1234,59 @@
   font-size: 0.68rem;
 }
 
+.scorecard-panel {
+  padding: 10px 12px 6px;
+}
+
+.scorecard-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(var(--rounds), 30px) 42px;
+  gap: 4px;
+  align-items: center;
+}
+
+.scorecard-head {
+  padding: 6px 0;
+}
+
+.scorecard-head-label {
+  font-family: var(--font-data);
+  font-size: 0.54rem;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.scorecard-head-round {
+  text-align: center;
+}
+
+.scorecard-head-total {
+  text-align: right;
+}
+
 .scorecard-list {
   list-style: none;
-  display: flex;
-  flex-direction: column;
   margin: 0;
   padding: 0;
 }
 
 .scorecard-judge {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding: 12px 0;
-}
-
-.scorecard-judge + .scorecard-judge {
+  padding: 6px 0;
   border-top: 1px solid var(--border);
 }
 
-.scorecard-judge-header {
+.scorecard-judge-identity {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .scorecard-judge-avatar {
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   flex: none;
   border-radius: 50%;
   border: 1px solid var(--border);
@@ -1270,37 +1294,33 @@
   object-fit: cover;
 }
 
-.scorecard-judge-name {
+.scorecard-judge-text {
+  min-width: 0;
   flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.scorecard-judge-name {
   min-width: 0;
   overflow: hidden;
   font-family: "Barlow Condensed", sans-serif;
-  font-size: 17px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.scorecard-judge-score {
-  flex: none;
-  font-family: "Barlow Condensed", sans-serif;
-  font-size: 23px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
 }
 
 .scorecard-judge-winner {
-  flex: none;
-  max-width: 12ch;
-  overflow: hidden;
+  margin-top: 3px;
   color: var(--text-faint);
   font-family: "Barlow", sans-serif;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-overflow: ellipsis;
+  letter-spacing: 0.1em;
+  line-height: 1;
   text-transform: uppercase;
-  white-space: nowrap;
 }
 
 /* Higher specificity than .corner-red/.corner-blue alone so the fighter's
@@ -1314,33 +1334,18 @@
   color: #6aa6ff;
 }
 
-.scorecard-round-grid {
-  display: grid;
-  gap: 5px;
-}
-
-.scorecard-round-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 .scorecard-round-chip {
-  min-width: 0;
-  height: 26px;
+  height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--surface-3);
-  color: var(--text-muted);
-  font-family: "Barlow Condensed", sans-serif;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.scorecard-round-chip-empty {
   color: var(--text-ghost);
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Exact colors from the handed-off scorecard design. */
@@ -1354,22 +1359,22 @@
   color: #6aa6ff;
 }
 
-.scorecard-round-bar {
-  height: 2px;
-  border-radius: 1px;
-  background: var(--border);
+.scorecard-total {
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: right;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
-.scorecard-round-bar-empty {
-  background: var(--border);
+.scorecard-total.corner-red {
+  color: #ff5361;
 }
 
-.scorecard-round-bar-red {
-  background: var(--red-corner);
-}
-
-.scorecard-round-bar-blue {
-  background: var(--blue-corner);
+.scorecard-total.corner-blue {
+  color: #6aa6ff;
 }
 
 .chip {
@@ -2284,35 +2289,11 @@
     line-height: 1.4;
   }
 
-  .scorecard-panel {
-    padding: 7px 9px 8px;
-  }
-
   .media-scorecard {
     min-height: 42px;
     grid-template-columns: 28px minmax(0, 1fr) auto;
     gap: 8px;
     padding: 6px 10px;
-  }
-
-  .scorecard-judge-avatar {
-    width: 28px;
-    height: 28px;
-  }
-
-  .scorecard-judge-name {
-    /* The `body` step: the phone is where these rows are actually read, so
-       this override stays on the ramp rather than shrinking off it. */
-    font-size: 15px;
-  }
-
-  .scorecard-judge-score {
-    font-size: 19px;
-  }
-
-  .scorecard-round-chip {
-    height: 24px;
-    font-size: 13px;
   }
 
   .bottom-nav {
