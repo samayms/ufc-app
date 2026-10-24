@@ -1,4 +1,5 @@
 import type { Bout, UfcEvent } from "../src/schema.ts";
+import { enforceFightOutlookSummary } from "../src/sources/fightOutlook.ts";
 import type { FightOutlookSummarizer } from "./sherdogOutlookSummarizer.ts";
 import {
   collectSherdogOutlookContent,
@@ -110,6 +111,33 @@ function isPersistedState(
     (value.value.prelimsOutlookUrl === undefined ||
       typeof value.value.prelimsOutlookUrl === "string")
   );
+}
+
+// Matches the "BETTING ODDS:" marker Sherdog's per-bout header ends with
+// (see sherdogOutlookContent.ts's HEADER_RE), plus the short run of
+// "<Fighter name> <signed number>" odds entries that immediately follows it,
+// e.g. "BETTING ODDS: Medic -150 Rodriguez +130 ". Used only to keep the raw
+// fallback text (below) from opening with odds numbers the dashboard already
+// shows live elsewhere; it doesn't need to be exact.
+const ODDS_MARKER_RE = /betting odds:\s*/iu;
+const LEADING_ODDS_RE = /^(?:[\p{L}][\p{L}.'-]*\s*[+-]\d+\s*)+/u;
+
+/**
+ * Used whenever the summarizer can't produce a condensation (Gemini down,
+ * no key configured, a transient failure) so a bout still gets *something*
+ * in its outlook panel instead of nothing: the raw Sherdog preview prose for
+ * that bout, with its header/odds stripped and cleaned/truncated through the
+ * same budget the AI summary uses. Mirrors round summaries falling back to
+ * raw commentary rather than disappearing when Gemini is unavailable.
+ */
+export function fallbackFightOutlookText(rawPreviewText: string): string {
+  const markerMatch = ODDS_MARKER_RE.exec(rawPreviewText);
+  const afterHeader =
+    markerMatch === null
+      ? rawPreviewText
+      : rawPreviewText.slice(markerMatch.index + markerMatch[0].length);
+  const prose = afterHeader.replace(LEADING_ODDS_RE, "").trim();
+  return prose.length === 0 ? "" : enforceFightOutlookSummary(prose);
 }
 
 function mainEvent(event: UfcEvent): Bout | undefined {
@@ -380,7 +408,14 @@ export class SherdogEventDiscovery
         titleFight: match.bout.titleFight,
         rawPreviewText: match.rawPreviewText,
       });
-      if (outlook.length > 0) outlooks[match.bout.id] = outlook;
+      // The summarizer is decorative (Gemini down, no key, a transient
+      // failure all return ""); fall back to the raw preview text itself so
+      // the panel still shows something instead of disappearing entirely.
+      const resolvedOutlook =
+        outlook.length > 0
+          ? outlook
+          : fallbackFightOutlookText(match.rawPreviewText);
+      if (resolvedOutlook.length > 0) outlooks[match.bout.id] = resolvedOutlook;
     }
     this.state = {
       ...this.state,
