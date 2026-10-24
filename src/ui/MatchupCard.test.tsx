@@ -107,3 +107,31 @@ describe("MatchupFighter winner tint", () => {
     expect(blueWon).toContain('class="event-card-fighter is-blue is-winner"');
   });
 });
+
+describe("MatchupFighter ranking badge", () => {
+  it("renders the rank badge for a ranked fighter and omits it for an unranked one", () => {
+    const ranked = renderToStaticMarkup(
+      <MatchupFighter
+        fighter={{ ...RED, ranking: "#3 Lightweight" }}
+        corner="red"
+      />,
+    );
+    const unranked = renderToStaticMarkup(
+      <MatchupFighter fighter={RED} corner="red" />,
+    );
+
+    expect(ranked).toContain("rank-badge");
+    expect(unranked).not.toContain("rank-badge");
+  });
+
+  it("renders the champion badge variant for a title holder", () => {
+    const champion = renderToStaticMarkup(
+      <MatchupFighter
+        fighter={{ ...BLUE, ranking: "Lightweight Champion" }}
+        corner="blue"
+      />,
+    );
+
+    expect(champion).toContain("rank-badge-champion");
+  });
+});
