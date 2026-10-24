@@ -271,15 +271,6 @@ export function ScorecardFeed({
       className="panel scorecard-panel"
       aria-label={allRounds ? "Sherdog scorecards" : `Sherdog scorecards through round ${boundary}`}
     >
-      <div className="scorecard-row scorecard-head" style={gridStyle}>
-        <span className="scorecard-head-label">Sherdog</span>
-        {Array.from({ length: scheduledRounds }, (_, index) => (
-          <span className="scorecard-head-label scorecard-head-round" key={index + 1}>
-            {`R${index + 1}`}
-          </span>
-        ))}
-        <span className="scorecard-head-label scorecard-head-total">Total</span>
-      </div>
       <ul className="scorecard-list">
         {rows.map(({ judge, boundedEntries }) => {
           const totals = runningScore(boundedEntries, fighters);
@@ -303,7 +294,7 @@ export function ScorecardFeed({
               ? "scorecard-total"
               : `scorecard-total ${cornerClassName(winnerCorner)}`;
           return (
-            <li className="scorecard-row scorecard-judge" key={judge.scorer} style={gridStyle}>
+            <li className="scorecard-judge" key={judge.scorer} style={gridStyle}>
               <div className="scorecard-judge-identity">
                 <ScorerAvatar scorer={judge.scorer} profiles={scorerProfiles} />
                 <div className="scorecard-judge-text">

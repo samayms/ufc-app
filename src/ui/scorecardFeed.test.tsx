@@ -73,6 +73,8 @@ describe("ScorecardFeed", () => {
     expect(markup).toContain('class="scorecard-judge-winner corner-red"');
     // Grid is fixed to the bout's 3 scheduled rounds; rounds 2-3 aren't in yet.
     expect((markup.match(/scorecard-round-chip-empty/gu) ?? []).length).toBe(2);
+    // No column header row above the judge rows (removed per spec).
+    expect(markup).not.toContain("scorecard-head");
   });
 
   it("never truncates a long winner last name, even with a narrow max-width-style column", () => {
