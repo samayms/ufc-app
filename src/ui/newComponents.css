@@ -200,6 +200,17 @@
   background: linear-gradient(to left, var(--blue-corner-dim), transparent);
 }
 
+/* Wraps the photo circle so the rank badge can pin to its outer-bottom
+ * corner like an avatar status dot — the photo circle itself clips with
+ * `overflow: hidden`, so the badge has to live in this wrapper, positioned
+ * absolutely against it, instead of inside the circle. */
+.event-card-fighter-photo-wrap {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+
 .event-card-fighter-photo {
   width: 38px;
   height: 38px;
@@ -213,6 +224,52 @@
   font-size: 0.54rem;
   color: var(--text-faint);
   background: var(--surface-2);
+}
+
+/* Photo-pinned rank badge — an avatar status dot on the headshot's
+ * outer-bottom corner. Unlike the fixed-square tale-of-the-tape badge
+ * (`.rank-badge` base rule in dashboard.css), this one is deliberately
+ * non-square: `width: auto` + `min-width` + padding let a two-digit rank
+ * ("15") grow into a pill instead of squeezing its digits. The 2px border
+ * matches the card's resting background so the badge reads as a cut-out
+ * notch in the photo circle rather than a shape stacked on top of it; the
+ * card's background steps up on hover/selection but the badge sits at the
+ * photo's outer edge, away from where that state change reads, so a static
+ * border color still looks right there without tracking it. */
+.rank-badge.rank-badge-photo {
+  position: absolute;
+  left: -4px;
+  bottom: -3px;
+  width: auto;
+  height: 17px;
+  min-width: 17px;
+  aspect-ratio: auto;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border: 2px solid var(--surface-2);
+  border-radius: 999px;
+  background: var(--rank-badge-photo-bg);
+  color: var(--text);
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.rank-badge.rank-badge-photo.is-blue {
+  left: auto;
+  right: -4px;
+}
+
+.rank-badge.rank-badge-photo.rank-badge-champion {
+  background: var(--rank-badge-photo-champion-bg);
+  color: var(--bg);
+  font-weight: 800;
+}
+
+.rank-badge-photo .rank-badge-text {
+  transform: none;
 }
 
 .event-card-fighter-names {
@@ -250,11 +307,10 @@
   color: var(--text-ghost);
 }
 
-/* Wraps the last name with its ranking badge (same `.rank-badge` markup as
- * BoutHeader's tale-of-the-tape) so the badge sits next to the name without
- * joining FitText's own measured box — FitText still gets the lastname's
- * full available width via `flex: 1 1 auto; min-width: 0`, and the badge is
- * `flex: none` so it never gets squeezed. */
+/* Wraps the last name — the rank badge no longer lives here, it's pinned to
+ * the photo's outer-bottom corner instead (see `.event-card-fighter-photo-wrap`
+ * and `.rank-badge-photo`), so FitText now gets the row's full width to
+ * itself. */
 .event-card-fighter-lastname-row {
   display: flex;
   align-items: center;
@@ -265,10 +321,6 @@
 
 .event-card-fighter-lastname-row.is-blue {
   flex-direction: row-reverse;
-}
-
-.event-card-fighter-lastname-row :is(.rank-badge) {
-  flex: none;
 }
 
 .event-card-fighter-lastname {

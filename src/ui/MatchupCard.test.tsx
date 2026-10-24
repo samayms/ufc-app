@@ -134,4 +134,29 @@ describe("MatchupFighter ranking badge", () => {
 
     expect(champion).toContain("rank-badge-champion");
   });
+
+  it("pins the badge to the photo wrapper with the photo modifier class", () => {
+    const red = renderToStaticMarkup(
+      <MatchupFighter
+        fighter={{ ...RED, ranking: "#3 Lightweight" }}
+        corner="red"
+      />,
+    );
+    const blue = renderToStaticMarkup(
+      <MatchupFighter
+        fighter={{ ...BLUE, ranking: "#5 Lightweight" }}
+        corner="blue"
+      />,
+    );
+
+    // Badge sits inside the photo wrapper, not the lastname row.
+    const wrapStart = red.indexOf("event-card-fighter-photo-wrap");
+    const lastnameRowStart = red.indexOf("event-card-fighter-lastname-row");
+    const badgeIndex = red.indexOf("rank-badge-photo");
+    expect(badgeIndex).toBeGreaterThan(wrapStart);
+    expect(badgeIndex).toBeLessThan(lastnameRowStart);
+
+    expect(red).toContain('class="rank-badge rank-badge-photo"');
+    expect(blue).toContain('class="rank-badge rank-badge-photo is-blue"');
+  });
 });

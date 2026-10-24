@@ -166,16 +166,25 @@ export function MatchupFighter({
   const badge = rankingBadge(fighter.ranking);
   return (
     <div className={`event-card-fighter${blueSuffix}${winnerSuffix}`}>
-      <span
-        className={`event-card-fighter-photo fighter-photo-${corner}`}
-        aria-hidden={photo.isPlaceholder ? "true" : undefined}
-      >
-        <img
-          className="fighter-photo-img"
-          src={photo.src}
-          alt={photo.isPlaceholder ? "" : fighter.name}
-          onError={photo.onError}
-        />
+      <span className="event-card-fighter-photo-wrap">
+        <span
+          className={`event-card-fighter-photo fighter-photo-${corner}`}
+          aria-hidden={photo.isPlaceholder ? "true" : undefined}
+        >
+          <img
+            className="fighter-photo-img"
+            src={photo.src}
+            alt={photo.isPlaceholder ? "" : fighter.name}
+            onError={photo.onError}
+          />
+        </span>
+        {badge && (
+          <span
+            className={`rank-badge rank-badge-photo${badge === "C" ? " rank-badge-champion" : ""}${corner === "blue" ? " is-blue" : ""}`}
+          >
+            <span className="rank-badge-text">{badge}</span>
+          </span>
+        )}
       </span>
       <span className={`event-card-fighter-names${blueSuffix}`}>
         {/* An unannounced side has no first name worth a line of its own —
@@ -190,11 +199,6 @@ export function MatchupFighter({
             className={`event-card-fighter-lastname${blueSuffix}${loserSuffix}`}
             minScale={FIGHTER_NAME_MIN_SCALE}
           />
-          {badge && (
-            <span className={`rank-badge${badge === "C" ? " rank-badge-champion" : ""}`}>
-              <span className="rank-badge-text">{badge}</span>
-            </span>
-          )}
         </span>
       </span>
     </div>
