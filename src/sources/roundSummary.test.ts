@@ -176,4 +176,19 @@ describe("buildRoundSummaryPrompt", () => {
     expect(prompt).not.toContain("Jay Pettry");
     expect(prompt).toContain(input.commentary);
   });
+
+  it("asks for a chronological story rather than a leaderboard of stats", () => {
+    const prompt = buildRoundSummaryPrompt(input).toLowerCase();
+
+    expect(prompt).toContain("short story of the round");
+    expect(prompt).toContain("in the order it happened");
+    expect(prompt).toContain("not as a list of stats or a leaderboard");
+  });
+
+  it("asks for a closing sentence in the model's own words, not a fixed template", () => {
+    const prompt = buildRoundSummaryPrompt(input).toLowerCase();
+
+    expect(prompt).toContain("end with one closing sentence");
+    expect(prompt).toContain("do not use a fixed template");
+  });
 });

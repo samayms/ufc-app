@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CREDENTIAL_ENV_NAMES } from "../../server/config.ts";
 import { DeliveryFreshness } from "../ui/DeliveryFreshness.tsx";
 import { SourceStatus } from "../ui/SourceStatus.tsx";
+import { ROUND_SUMMARY_MAX_CHARS } from "../sources/roundSummary.ts";
 import {
   collectorBaseUrl,
   createCollectorClient,
@@ -67,6 +68,7 @@ function roundRecord(
   provisional: boolean,
   revision: number,
   aiSummary?: string,
+  commentary = "Collector-delivered commentary.",
 ) {
   return {
     boutId: "bout-main",
@@ -145,7 +147,7 @@ function roundRecord(
     sherdog: {
       boutId: "bout-main",
       round: 2,
-      commentary: "Collector-delivered commentary.",
+      commentary,
       ...(aiSummary === undefined ? {} : { aiSummary }),
       scorerCards: [
         {
@@ -790,6 +792,38 @@ describe("collector browser client", () => {
           (update) => update.round === 2,
         )?.summary,
     ).toBe("Collector-delivered commentary.");
+  });
+
+  it("bounds and normalizes the raw commentary fallback instead of showing it unbounded", async () => {
+    const fixture = await assembleDashboard();
+    const longCommentary = `Volkov presses forward — Reyes circles out ${"and resets behind the jab ".repeat(30)}Volkov lands the clean counter.`;
+    const client = createCollectorClient({
+      baseUrl: "http://collector.test/",
+      fetch: async () =>
+        bootstrapResponse({
+          state: fixture,
+          boutMappings: [],
+          health: {},
+          unifiedRounds: [
+            roundRecord(false, 1, undefined, longCommentary),
+          ],
+        }),
+      createEventSource: (url) => new MockEventSource(url),
+      now: () => "2026-07-28T01:00:00Z",
+    });
+
+    await client.start();
+    MockEventSource.latest?.open();
+
+    const summary = client
+      .getSnapshot()
+      .dashboard?.boutViews["bout-main"]?.rounds.sherdog?.find(
+        (update) => update.round === 2,
+      )?.summary;
+
+    expect(summary).toBeDefined();
+    expect(summary?.length).toBeLessThanOrEqual(ROUND_SUMMARY_MAX_CHARS);
+    expect(summary).not.toContain("—");
   });
 
   it("hydrates latestOdds from bootstrap latestMarkets, replacing fixture odds", async () => {
