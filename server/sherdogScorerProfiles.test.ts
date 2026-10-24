@@ -264,6 +264,29 @@ describe("SherdogScorerProfileStore (fixture mode)", () => {
     expect(profile.resolved).toBe(true);
     expect(calls).toHaveLength(0);
   });
+
+  it("re-downloads when a persisted-resolved record's photo file is gone from disk", async () => {
+    // Reproduces the real incident: the profile-record storage stream
+    // persisted "resolved" across a restart, but the photo directory itself
+    // lived somewhere that didn't survive the restart, leaving a record
+    // that confidently points at a file which no longer exists.
+    const storage = new MemoryStorage();
+    const store1 = createStore({ storage, fetchImpl: fakeImageFetchImpl() });
+    await store1.resolveScorerProfile("Ben Duffy");
+    await rm(TEST_PHOTO_DIRECTORY, { recursive: true, force: true });
+
+    const calls: { url: string }[] = [];
+    const store2 = await SherdogScorerProfileStore.create({
+      storage,
+      dataMode: "fixture",
+      permissionScope: "sherdog-read",
+      dataDirectory: TEST_PHOTO_DIRECTORY,
+      fetchImpl: fakeImageFetchImpl(calls),
+    });
+    const profile = await store2.resolveScorerProfile("Ben Duffy");
+    expect(profile.resolved).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
 });
 
 describe("SherdogScorerProfileStore (live hub fallback)", () => {

@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { extname, join } from "node:path";
-import { readFileSync } from "node:fs";
+import { basename, extname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import sherdogAuthorProfilesFixtureJson from "../src/fixtures/sherdogAuthorProfiles.json" with { type: "json" };
 import type { SherdogScorerProfile } from "../src/schema.ts";
@@ -512,10 +512,28 @@ export class SherdogScorerProfileStore {
   }
 
   /**
+   * A persisted "resolved" record only proves the photo was downloaded at
+   * some point in the past, not that the file is still on disk — the photo
+   * directory and the profile-record storage stream are two different
+   * persistence mechanisms that can fall out of sync (e.g. the photo
+   * directory living somewhere non-persistent got wiped by a restart while
+   * the record stream, which does persist, kept remembering "resolved").
+   * A record whose resolution failed (falls back to the bundled default
+   * avatar) never points at a file on this directory, so it's always usable
+   * as-is.
+   */
+  private isUsableCachedProfile(profile: SherdogScorerProfile): boolean {
+    if (!profile.resolved) return true;
+    return existsSync(join(this.dataDirectory, basename(profile.photoUrl)));
+  }
+
+  /**
    * Main entry point: idempotent per normalized name. A cached record
    * (success or previously-failed/default-avatar) is returned with no
-   * network call. Concurrent calls for the same not-yet-cached name share
-   * one discovery/download sequence via `inFlight`.
+   * network call, as long as a "resolved" record's photo file still
+   * actually exists on disk — see `isUsableCachedProfile`. Concurrent calls
+   * for the same not-yet-cached name share one discovery/download sequence
+   * via `inFlight`.
    */
   async resolveScorerProfile(
     scorerName: string,
@@ -523,7 +541,9 @@ export class SherdogScorerProfileStore {
     await this.restore();
     const normalizedName = normalizeScorerName(scorerName);
     const cached = this.profiles.get(normalizedName);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined && this.isUsableCachedProfile(cached)) {
+      return cached;
+    }
 
     const pending = this.inFlight.get(normalizedName);
     if (pending !== undefined) return pending;
