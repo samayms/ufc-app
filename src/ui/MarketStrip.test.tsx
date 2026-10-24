@@ -77,6 +77,23 @@ describe("MarketStrip odds source", () => {
     expect(html.match(/Prefight odds:/g)).toHaveLength(2);
   });
 
+  it("shows no data instead of a stale live market snapshot once final but the winner isn't confirmed yet", () => {
+    // Regression for the live-event bug where a round-1 stoppage flipped the
+    // bout to final (ESPN/Cito state "post") before the decision/method
+    // landed, and the strip kept rendering the pre-finish market odds
+    // (e.g. 42/58) as if they were still current.
+    const html = renderToStaticMarkup(
+      <MarketStrip
+        latestOdds={{ kalshi: snapshot("kalshi") }}
+        preFightOdds={{}}
+        resultWinner="pending"
+      />,
+    );
+    expect(html).not.toContain(">42%<");
+    expect(html).not.toContain(">58%<");
+    expect(html.match(/>—<\/strong>/g)).toHaveLength(2);
+  });
+
   it.each(["kalshi", "polymarket", "sportsbook"] as const)(
     "puts %s on both large percentages",
     (market) => {

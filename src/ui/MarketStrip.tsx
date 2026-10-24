@@ -23,15 +23,27 @@ export function MarketStrip({
   preFightOdds: LatestOdds;
   /** Omitted once the bout is final — there's no Odds tab left to open. */
   onOpen?: () => void;
-  /** Settled result overrides only this compact current display. */
-  resultWinner?: Corner | "draw" | "nc";
+  /**
+   * Settled result overrides only this compact current display. Pass
+   * "pending" once the bout is final but the winner hasn't been confirmed
+   * yet (e.g. ESPN/Cito flipped to "post" before the decision/method
+   * landed) — otherwise this falls through to `probs` below and renders a
+   * stale pre-finish market snapshot as if it were still live and current,
+   * which is exactly the bug this guards against.
+   */
+  resultWinner?: Corner | "draw" | "nc" | "pending";
 }) {
   const snapshot = pickPriorityMarket(latestOdds);
   // De-vigged, not the raw implied probability — sportsbook lines otherwise
   // sum to >100% (the book's overround) instead of a clean 100%.
   const probs = snapshot ? marketProbabilities(snapshot) : null;
-  const red = resultWinner === "red" ? 1 : resultWinner === "blue" ? 0 : probs?.red ?? null;
-  const blue = resultWinner === "blue" ? 1 : resultWinner === "red" ? 0 : probs?.blue ?? null;
+  const isPending = resultWinner === "pending";
+  const red = isPending
+    ? null
+    : resultWinner === "red" ? 1 : resultWinner === "blue" ? 0 : probs?.red ?? null;
+  const blue = isPending
+    ? null
+    : resultWinner === "blue" ? 1 : resultWinner === "red" ? 0 : probs?.blue ?? null;
   const hasData = red != null && blue != null;
   const total = (red ?? 0) + (blue ?? 0);
   const redShare = hasData && total > 0 ? ((red as number) / total) * 100 : 50;

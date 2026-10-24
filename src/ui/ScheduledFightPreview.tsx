@@ -536,7 +536,7 @@ export function ScheduledFightPreview({
         latestOdds={stripOdds}
         preFightOdds={{}}
         {...(sections.includes("odds") ? { onOpen: () => setActive("odds") } : {})}
-        {...(fight.status === "final" ? { resultWinner: fight.result?.winner } : {})}
+        {...(fight.status === "final" ? { resultWinner: fight.result?.winner ?? "pending" } : {})}
       />
 
       <SectionTabs active={effectiveActive} onChange={setActive} sections={sections} />

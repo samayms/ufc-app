@@ -983,7 +983,7 @@ export default function App() {
             : { onOpen: () => changeSection("odds") })}
           resultWinner={
             displayView.bout.status === "final"
-              ? displayView.bout.result?.winner
+              ? displayView.bout.result?.winner ?? "pending"
               : undefined
           }
         />
