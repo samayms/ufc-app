@@ -960,15 +960,11 @@
 }
 
 .round-summary p {
-  display: -webkit-box;
-  overflow: hidden;
   margin: 0;
   color: var(--text-muted);
   font-family: "Barlow", sans-serif;
   font-size: 0.76rem;
   line-height: 1.45;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
 }
 
 /* Shared panels ---------------------------------------------------------- */
@@ -2286,7 +2282,6 @@
   .round-summary p {
     font-size: 0.7rem;
     line-height: 1.4;
-    -webkit-line-clamp: 5;
   }
 
   .scorecard-panel {

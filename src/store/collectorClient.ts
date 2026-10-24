@@ -1,4 +1,5 @@
 import { americanToImpliedProb, devigPair } from "../lib/oddsMath.ts";
+import { enforceRoundSummary } from "../sources/roundSummary.ts";
 import type {
   Bout,
   BoutResult,
@@ -1600,12 +1601,21 @@ export function applyCollectorRound(
         : (matchCorner(scoreCard.winner, view.bout) ?? undefined);
     const high = Number(scoreMatch?.[1]);
     const low = Number(scoreMatch?.[2]);
+    // aiSummary is already bounded and normalized by the summarizer
+    // (enforceRoundSummary runs server-side in geminiSummarizer.ts). When
+    // summarizing is off or fails, we fall back to the raw play-by-play
+    // commentary, which has no length limit and reads as a live transcript
+    // rather than prose. Run it through the same normalization so the
+    // fallback never overruns the box the UI gives it.
+    const trimmedAiSummary = observation.aiSummary?.trim();
     const summaryText =
-      observation.aiSummary?.trim() ?? observation.commentary;
+      trimmedAiSummary !== undefined && trimmedAiSummary.length > 0
+        ? trimmedAiSummary
+        : enforceRoundSummary(observation.commentary);
     const update: RoundUpdate = {
       boutId: record.boutId,
       round: record.round,
-      // The condensed summary is what the five-line box is sized for; the raw
+      // The condensed summary is what the box is sized for; the raw
       // commentary is the fallback when summarizing is off or failed.
       ...(summaryText.length === 0 ? {} : { summary: summaryText }),
       ...(winner === undefined ||
