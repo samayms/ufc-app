@@ -762,9 +762,9 @@ export class SherdogRoundJobs {
       this.dataMode === "live" &&
       !permissionAllowsLiveRead(this.permissionScope)
     ) {
-      throw new TerminalRoundJobError(
-        "Sherdog permission scope does not allow live-blog reads",
-      );
+      const message = "Sherdog permission scope does not allow live-blog reads";
+      await this.reportDegraded(message);
+      throw new TerminalRoundJobError(message);
     }
     if (!(await this.quota.tryAcquire("sherdog"))) {
       throw new Error(
@@ -778,9 +778,15 @@ export class SherdogRoundJobs {
         this.fetcher.fetchBout(boutId, purpose),
       );
     } catch (error) {
-      throw new TerminalRoundJobError(
-        `Sherdog request failed: ${errorText(error)}`,
-      );
+      // A network blip or a response slower than requestTimeoutMs is
+      // transient, not a reason to give up for the whole boundary window:
+      // let the job's own retry ladder (SHERDOG_BOUNDARY_MAX_ATTEMPTS over
+      // SHERDOG_BOUNDARY_POLL_INTERVAL_MS) try again rather than dying on the
+      // first unlucky attempt. Still surface it as degraded immediately so a
+      // run of these isn't silently reported healthy while nothing lands.
+      const message = `Sherdog request failed: ${errorText(error)}`;
+      await this.reportDegraded(message);
+      throw new Error(message);
     }
     const fetchedAt = new Date(this.clock.now()).toISOString();
     if (response.status === 403) {
@@ -790,17 +796,17 @@ export class SherdogRoundJobs {
       );
     }
     if (response.status < 200 || response.status >= 300) {
-      throw new TerminalRoundJobError(
-        `Sherdog request returned HTTP ${response.status}`,
-      );
+      const message = `Sherdog request returned HTTP ${response.status}`;
+      await this.reportDegraded(message);
+      throw new TerminalRoundJobError(message);
     }
     if (
       new TextEncoder().encode(response.html).byteLength >
       SHERDOG_MAX_PAYLOAD_BYTES
     ) {
-      throw new TerminalRoundJobError(
-        "Sherdog response exceeded the maximum response size",
-      );
+      const message = "Sherdog response exceeded the maximum response size";
+      await this.reportDegraded(message);
+      throw new TerminalRoundJobError(message);
     }
 
     // A live play-by-play page carries the whole card, so the parser needs the
@@ -837,9 +843,9 @@ export class SherdogRoundJobs {
           : { sourceTimestamp: response.publishedAt }),
         localTimestamp: fetchedAt,
       });
-      throw new TerminalRoundJobError(
-        `Sherdog parser failed: ${errorText(error)}`,
-      );
+      const message = `Sherdog parser failed: ${errorText(error)}`;
+      await this.reportDegraded(message);
+      throw new TerminalRoundJobError(message);
     }
   }
 
@@ -962,6 +968,23 @@ export class SherdogRoundJobs {
       ...(observation.publishedAt === undefined
         ? {}
         : { sourceUpdatedAt: observation.publishedAt }),
+    }).catch(() => undefined);
+  }
+
+  /**
+   * Surfaces a failed fetch/parse attempt as "degraded" immediately, rather
+   * than leaving the last-published status (possibly "healthy" from a prior
+   * event, or a prior success in this one) standing while every attempt
+   * since has silently failed. A later success still republishes "healthy"
+   * through observe(), so a transient blip self-heals in the UI too.
+   */
+  private async reportDegraded(message: string): Promise<void> {
+    await this.publishHealth?.({
+      source: "sherdog",
+      status: "degraded",
+      fresh: false,
+      checkedAt: new Date(this.clock.now()).toISOString(),
+      message,
     }).catch(() => undefined);
   }
 

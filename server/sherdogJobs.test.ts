@@ -316,6 +316,70 @@ describe("SherdogRoundJobs", () => {
     await roundStats.close();
   });
 
+  it("retries after a transient fetch failure (e.g. a timeout) instead of giving up on round 1", async () => {
+    const fetchBout = vi
+      .fn<SherdogFetcher["fetchBout"]>()
+      .mockRejectedValueOnce(new Error("Sherdog request timed out"))
+      .mockResolvedValueOnce(response(html(1, "Round arrived")));
+    const publishHealth = vi.fn(async () => undefined);
+    const eventBus = new CollectorEventBus();
+    const storage = new MemoryStorage();
+    const time = new ManualTime();
+    const roundStats = await RoundStatsPipeline.create({
+      eventBus,
+      storage,
+      fetcher: cito,
+      clock: time,
+      timer: time,
+    });
+    const jobs = await SherdogRoundJobs.create({
+      eventBus,
+      scheduler: roundStats.scheduler,
+      storage,
+      roundStats,
+      fetcher: { fetchBout },
+      getBout: (boutId): Bout | undefined =>
+        boutId === bout.id ? bout : undefined,
+      dataMode: "fixture",
+      permissionScope: "none",
+      requestIntervalMs: 0,
+      clock: time,
+      publishHealth,
+    });
+
+    roundEnded(eventBus);
+    await jobs.idle();
+    time.advance(SHERDOG_BOUNDARY_POLL_INTERVAL_MS);
+    await jobs.idle();
+
+    // The first attempt failed on a transient fetch error: the job must
+    // still be pending and scheduled for another attempt, not failed/dead.
+    expect(fetchBout).toHaveBeenCalledTimes(1);
+    expect(jobs.getObservation(bout.id, 1)).toBeUndefined();
+    expect(
+      roundStats.scheduler.getJob(bout.id + ":1:" + SHERDOG_ROUND_JOB_TYPE),
+    ).toMatchObject({
+      status: "pending",
+      attemptCount: 1,
+      lastError: expect.stringContaining("Sherdog request failed"),
+    });
+    expect(publishHealth).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "sherdog", status: "degraded" }),
+    );
+
+    time.advance(SHERDOG_BOUNDARY_POLL_INTERVAL_MS);
+    await jobs.idle();
+    expect(fetchBout).toHaveBeenCalledTimes(2);
+    expect(jobs.getObservation(bout.id, 1)?.observation).toMatchObject({
+      commentary: "Round arrived",
+    });
+    expect(
+      roundStats.scheduler.getJob(bout.id + ":1:" + SHERDOG_ROUND_JOB_TYPE),
+    ).toMatchObject({ status: "completed", attemptCount: 2 });
+    await jobs.close();
+    await roundStats.close();
+  });
+
   it("records an absent round when the second attempt finds it", async () => {
     const fetchBout = vi
       .fn<SherdogFetcher["fetchBout"]>()
