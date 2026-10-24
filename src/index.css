@@ -44,8 +44,8 @@
   /* Photo-pinned rank badge (MatchupCard's avatar-corner badge, distinct
      from BoutHeader's tale-of-the-tape badge, which keeps its own raw
      colors) */
-  --rank-badge-photo-bg: #3a322d;
-  --rank-badge-photo-champion-bg: #BEAD5A;
+  --rank-badge-bg: #3a322d;
+  --rank-badge-champion: #BEAD5A;
 
   /* Status */
   --live: #7fc79b;

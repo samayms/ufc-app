@@ -231,11 +231,9 @@
  * (`.rank-badge` base rule in dashboard.css), this one is deliberately
  * non-square: `width: auto` + `min-width` + padding let a two-digit rank
  * ("15") grow into a pill instead of squeezing its digits. The 2px border
- * matches the card's resting background so the badge reads as a cut-out
- * notch in the photo circle rather than a shape stacked on top of it; the
- * card's background steps up on hover/selection but the badge sits at the
- * photo's outer edge, away from where that state change reads, so a static
- * border color still looks right there without tracking it. */
+ * is a cut-out against the card's own background, so it tracks the card's
+ * hover/selected background step (`--surface-3`) below, not just its
+ * resting one. */
 .rank-badge.rank-badge-photo {
   position: absolute;
   left: -4px;
@@ -248,7 +246,7 @@
   box-sizing: border-box;
   border: 2px solid var(--surface-2);
   border-radius: 999px;
-  background: var(--rank-badge-photo-bg);
+  background: var(--rank-badge-bg);
   color: var(--text);
   font-family: var(--font-data);
   font-variant-numeric: tabular-nums;
@@ -257,13 +255,18 @@
   line-height: 1;
 }
 
+.event-card:hover .rank-badge.rank-badge-photo,
+.event-card.is-selected .rank-badge.rank-badge-photo {
+  border-color: var(--surface-3);
+}
+
 .rank-badge.rank-badge-photo.is-blue {
   left: auto;
   right: -4px;
 }
 
 .rank-badge.rank-badge-photo.rank-badge-champion {
-  background: var(--rank-badge-photo-champion-bg);
+  background: var(--rank-badge-champion);
   color: var(--bg);
   font-weight: 800;
 }
