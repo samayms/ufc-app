@@ -18,6 +18,12 @@ import {
 } from "./useDashboard.ts";
 
 class MockEventSource {
+  static readonly CONNECTING = 0;
+
+  static readonly OPEN = 1;
+
+  static readonly CLOSED = 2;
+
   static latest: MockEventSource | undefined;
 
   readonly listeners = new Map<string, EventListener[]>();
@@ -27,6 +33,8 @@ class MockEventSource {
   onerror: ((event: Event) => void) | null = null;
 
   closed = false;
+
+  readyState: number = MockEventSource.CONNECTING;
 
   constructor(readonly url: string) {
     MockEventSource.latest = this;
@@ -48,11 +56,13 @@ class MockEventSource {
   }
 
   open(): void {
+    this.readyState = MockEventSource.OPEN;
     this.onopen?.(new Event("open"));
   }
 
   close(): void {
     this.closed = true;
+    this.readyState = MockEventSource.CLOSED;
   }
 }
 
@@ -401,6 +411,143 @@ describe("collector browser client", () => {
       connection: "connected",
       dashboard: expect.objectContaining({ event: fixture.event }),
     });
+    client.close();
+  });
+
+  it("forces a fresh EventSource when the tab becomes visible again and the old one is stale", async () => {
+    const fixture = await assembleDashboard();
+    // A fake document/window the test drives directly, standing in for the
+    // real DOM visibilitychange/pageshow targets the client listens on.
+    const visibilityListeners: Array<() => void> = [];
+    const pageshowListeners: Array<() => void> = [];
+    let visibilityState = "visible";
+    const visibilityDocument = {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener: (_type: "visibilitychange", listener: () => void) => {
+        visibilityListeners.push(listener);
+      },
+      removeEventListener: (
+        _type: "visibilitychange",
+        listener: () => void,
+      ) => {
+        const index = visibilityListeners.indexOf(listener);
+        if (index !== -1) visibilityListeners.splice(index, 1);
+      },
+    };
+    const pageshowTarget = {
+      addEventListener: (_type: "pageshow", listener: () => void) => {
+        pageshowListeners.push(listener);
+      },
+      removeEventListener: (_type: "pageshow", listener: () => void) => {
+        const index = pageshowListeners.indexOf(listener);
+        if (index !== -1) pageshowListeners.splice(index, 1);
+      },
+    };
+
+    let clockMs = Date.parse("2026-07-28T01:00:00Z");
+    const client = createCollectorClient({
+      baseUrl: "http://collector.test",
+      fetch: async () =>
+        bootstrapResponse({
+          state: fixture,
+          boutMappings: [],
+          health: {},
+          unifiedRounds: [],
+        }),
+      createEventSource: (url) => new MockEventSource(url),
+      now: () => new Date(clockMs).toISOString(),
+      staleAfterMs: 45_000,
+      visibilityDocument,
+      pageshowTarget,
+    });
+
+    await client.start();
+    const firstEventSource = MockEventSource.latest;
+    firstEventSource?.open();
+    expect(client.getSnapshot().connection).toBe("connected");
+
+    // Background the tab, then simulate the phone losing signal while
+    // backgrounded: the EventSource's readyState stays OPEN (iOS can leave
+    // it that way even though the socket is dead) and no event or heartbeat
+    // ever reaches the page, but `onerror` never fires either.
+    visibilityState = "hidden";
+    for (const listener of visibilityListeners) listener();
+    clockMs += 60_000; // longer than staleAfterMs while hidden/backgrounded
+    expect(MockEventSource.latest).toBe(firstEventSource);
+    expect(firstEventSource?.closed).toBe(false);
+
+    // Returning to the foreground should notice the stale connection (still
+    // "open" per readyState, but silent well past staleAfterMs) and force a
+    // clean reconnect rather than waiting on an onerror that will never come.
+    visibilityState = "visible";
+    for (const listener of visibilityListeners) listener();
+
+    expect(firstEventSource?.closed).toBe(true);
+    const secondEventSource = MockEventSource.latest;
+    expect(secondEventSource).not.toBe(firstEventSource);
+    expect(secondEventSource?.url).toBe("http://collector.test/api/events");
+
+    // The fresh connection resumes normally once it opens.
+    secondEventSource?.open();
+    expect(client.getSnapshot().connection).toBe("connected");
+
+    client.close();
+  });
+
+  it("leaves a healthy connection alone when the tab becomes visible again", async () => {
+    const fixture = await assembleDashboard();
+    const visibilityListeners: Array<() => void> = [];
+    let visibilityState = "visible";
+    const visibilityDocument = {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener: (_type: "visibilitychange", listener: () => void) => {
+        visibilityListeners.push(listener);
+      },
+      removeEventListener: () => {},
+    };
+
+    let clockMs = Date.parse("2026-07-28T01:00:00Z");
+    const client = createCollectorClient({
+      baseUrl: "http://collector.test",
+      fetch: async () =>
+        bootstrapResponse({
+          state: fixture,
+          boutMappings: [],
+          health: {},
+          unifiedRounds: [],
+        }),
+      createEventSource: (url) => new MockEventSource(url),
+      now: () => new Date(clockMs).toISOString(),
+      staleAfterMs: 45_000,
+      visibilityDocument,
+    });
+
+    await client.start();
+    const firstEventSource = MockEventSource.latest;
+    firstEventSource?.open();
+
+    // Briefly backgrounded, but a market tick keeps arriving and the gap
+    // never exceeds staleAfterMs.
+    visibilityState = "hidden";
+    for (const listener of visibilityListeners) listener();
+    clockMs += 5_000;
+    firstEventSource?.emit("health", {
+      source: "cito",
+      status: "healthy",
+      fresh: true,
+      checkedAt: new Date(clockMs).toISOString(),
+      sourceUpdatedAt: new Date(clockMs).toISOString(),
+    });
+    visibilityState = "visible";
+    for (const listener of visibilityListeners) listener();
+
+    expect(firstEventSource?.closed).toBe(false);
+    expect(MockEventSource.latest).toBe(firstEventSource);
+
     client.close();
   });
 

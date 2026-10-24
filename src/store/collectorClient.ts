@@ -190,10 +190,40 @@ interface ParsedLifecycleObservation {
 }
 
 interface EventSourceLike {
+  readonly readyState: number;
   onopen: ((event: Event) => void) | null;
   onerror: ((event: Event) => void) | null;
   addEventListener(type: string, listener: EventListener): void;
   close(): void;
+}
+
+/**
+ * Matches the standard EventSource.OPEN value (1). Hardcoded rather than
+ * read off the global EventSource constructor so the health check works
+ * identically against the real browser API and the test double.
+ */
+const EVENTSOURCE_OPEN = 1;
+
+/**
+ * iOS Safari (including installed PWAs) can suspend JS timers while the
+ * app is backgrounded and leave the EventSource's readyState stuck at OPEN
+ * even though the underlying socket is dead, so `onerror` never fires. A
+ * visibilitychange/pageshow listener double-checks health once the page is
+ * visible again. The server heartbeats every DEFAULT_HEARTBEAT_MS (15s,
+ * see server/push.ts); allow a generous multiple of that for mobile
+ * jitter before treating silence as proof the connection is actually dead.
+ */
+const DEFAULT_STALE_AFTER_MS = 45_000;
+
+interface VisibilityDocumentLike {
+  readonly visibilityState: string;
+  addEventListener(type: "visibilitychange", listener: () => void): void;
+  removeEventListener(type: "visibilitychange", listener: () => void): void;
+}
+
+interface PageshowTargetLike {
+  addEventListener(type: "pageshow", listener: () => void): void;
+  removeEventListener(type: "pageshow", listener: () => void): void;
 }
 
 export interface CollectorClientOptions {
@@ -202,6 +232,16 @@ export interface CollectorClientOptions {
   createEventSource?: (url: string) => EventSourceLike;
   now?: () => string;
   bootstrapTimeoutMs?: number;
+  /** How long the page can go without a received event while visible before
+   * a stale-looking connection is forced to reconnect. Defaults to
+   * DEFAULT_STALE_AFTER_MS. */
+  staleAfterMs?: number;
+  /** Injectable so tests can simulate backgrounding without a real DOM.
+   * Defaults to the global `document` when one exists. */
+  visibilityDocument?: VisibilityDocumentLike;
+  /** Injectable so tests can simulate `pageshow` without a real DOM.
+   * Defaults to the global `window` when one exists. */
+  pageshowTarget?: PageshowTargetLike;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1765,6 +1805,17 @@ export function createCollectorClient(
   const createEventSource =
     options.createEventSource ??
     ((url: string) => new EventSource(url));
+  const staleAfterMs = options.staleAfterMs ?? DEFAULT_STALE_AFTER_MS;
+  const visibilityDocument =
+    options.visibilityDocument ??
+    (typeof document !== "undefined"
+      ? (document as unknown as VisibilityDocumentLike)
+      : undefined);
+  const pageshowTarget =
+    options.pageshowTarget ??
+    (typeof window !== "undefined"
+      ? (window as unknown as PageshowTargetLike)
+      : undefined);
   const now = options.now ?? (() => new Date().toISOString());
   // The normal compact bootstrap is fast, but a mobile connection should get
   // a little recovery room during a cold deploy or a large live round.
@@ -1990,6 +2041,65 @@ export function createCollectorClient(
     }) as EventListener);
   };
 
+  const connectEventSource = (): void => {
+    try {
+      eventSource = createEventSource(`${baseUrl}/api/events`);
+      eventSource.onopen = () => {
+        if (!closed) publish({ ...snapshot, connection: "connected" });
+      };
+      eventSource.onerror = () => {
+        if (!closed) {
+          publish({
+            ...snapshot,
+            connection:
+              snapshot.dashboard === null
+                ? "unavailable"
+                : "reconnecting",
+          });
+        }
+      };
+      listen("bootstrap", (value, receivedAt) => {
+        const bootstrap = parseBootstrap(value);
+        if (bootstrap !== null) receiveBootstrap(bootstrap, receivedAt);
+      });
+      listen("health", (value, receivedAt) => {
+        const health = parseHealth(value);
+        if (health !== null) receiveHealth(health, receivedAt);
+      });
+      listen("update", receiveUpdate);
+    } catch {
+      publish({ ...snapshot, connection: "unavailable" });
+    }
+  };
+
+  // Native EventSource auto-retries on its own `error` events, which covers
+  // an explicit network drop. It does not cover iOS Safari (including
+  // installed PWAs) suspending the page in the background: readyState can
+  // stay stuck at OPEN with a dead socket underneath, so `onerror` never
+  // fires and the native retry never kicks in. Re-check health whenever the
+  // page becomes visible again and force a clean reconnect if it's stale.
+  const isConnectionStale = (): boolean => {
+    if (!eventSource) return false;
+    if (eventSource.readyState !== EVENTSOURCE_OPEN) return true;
+    if (snapshot.lastReceivedAt === undefined) return false;
+    const elapsedMs = Date.parse(now()) - Date.parse(snapshot.lastReceivedAt);
+    return Number.isFinite(elapsedMs) && elapsedMs > staleAfterMs;
+  };
+
+  const reconnectIfStale = (): void => {
+    if (closed || !eventSource) return;
+    const visible = visibilityDocument
+      ? visibilityDocument.visibilityState !== "hidden"
+      : true;
+    if (!visible || !isConnectionStale()) return;
+    eventSource.close();
+    publish({ ...snapshot, connection: "reconnecting" });
+    connectEventSource();
+  };
+
+  visibilityDocument?.addEventListener("visibilitychange", reconnectIfStale);
+  pageshowTarget?.addEventListener("pageshow", reconnectIfStale);
+
   return {
     getSnapshot() {
       return snapshot;
@@ -2026,35 +2136,7 @@ export function createCollectorClient(
         abortController = undefined;
       }
       if (closed) return;
-
-      try {
-        eventSource = createEventSource(`${baseUrl}/api/events`);
-        eventSource.onopen = () => {
-          if (!closed) publish({ ...snapshot, connection: "connected" });
-        };
-        eventSource.onerror = () => {
-          if (!closed) {
-            publish({
-              ...snapshot,
-              connection:
-                snapshot.dashboard === null
-                  ? "unavailable"
-                  : "reconnecting",
-            });
-          }
-        };
-        listen("bootstrap", (value, receivedAt) => {
-          const bootstrap = parseBootstrap(value);
-          if (bootstrap !== null) receiveBootstrap(bootstrap, receivedAt);
-        });
-        listen("health", (value, receivedAt) => {
-          const health = parseHealth(value);
-          if (health !== null) receiveHealth(health, receivedAt);
-        });
-        listen("update", receiveUpdate);
-      } catch {
-        publish({ ...snapshot, connection: "unavailable" });
-      }
+      connectEventSource();
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -2067,6 +2149,11 @@ export function createCollectorClient(
       abortController?.abort();
       eventSource?.close();
       listeners.clear();
+      visibilityDocument?.removeEventListener(
+        "visibilitychange",
+        reconnectIfStale,
+      );
+      pageshowTarget?.removeEventListener("pageshow", reconnectIfStale);
     },
   };
 }
