@@ -4,6 +4,7 @@ import type { RoundJobClock, RoundJobTimer } from "./roundJobs.ts";
 import {
   SHERDOG_EVENT_DISCOVERY_STORAGE_STREAM,
   SherdogEventDiscovery,
+  fallbackFightOutlookText,
 } from "./sherdogEventDiscovery.ts";
 import { MemoryStorage } from "./storage.ts";
 
@@ -130,6 +131,26 @@ const liveArticle = {
   url: "https://www.sherdog.com/news/news/UFC-Belgrade-playbyplay-202102",
 };
 
+describe("fallbackFightOutlookText", () => {
+  it("strips the header and leading odds, keeping the prose", () => {
+    expect(
+      fallbackFightOutlookText(
+        "Welterweight Uros Medic (12-4-0) vs. Daniel Rodriguez (18-4-0) BETTING ODDS: Medic -150 Medic brings heavy hands and looks to end this early.",
+      ),
+    ).toBe(
+      "Medic brings heavy hands and looks to end this early.",
+    );
+  });
+
+  it("returns an empty string when there is no prose to fall back to", () => {
+    expect(
+      fallbackFightOutlookText(
+        "Welterweight Uros Medic (12-4-0) vs. Daniel Rodriguez (18-4-0) BETTING ODDS: Medic -150",
+      ),
+    ).toBe("");
+  });
+});
+
 describe("SherdogEventDiscovery", () => {
   it("waits until three days before the event, then imports and persists every preview", async () => {
     const card = event();
@@ -186,6 +207,52 @@ describe("SherdogEventDiscovery", () => {
     expect(
       await storage.read(SHERDOG_EVENT_DISCOVERY_STORAGE_STREAM),
     ).toHaveLength(1);
+    await discovery.close();
+  });
+
+  it("falls back to the raw preview text when the summarizer produces nothing (regression: outlook silently vanished when Gemini was unavailable)", async () => {
+    const card = event();
+    const time = new ManualTime(
+      Date.parse("2026-07-28T17:00:00.000Z"),
+    );
+    const storage = new MemoryStorage();
+    const discoverOutlooks = vi.fn(async () => ({
+      main: mainArticle,
+      prelims: prelimsArticle,
+    }));
+    const collectOutlooks = vi.fn(async () =>
+      card.bouts.map((bout) => ({
+        bout,
+        rawPreviewText: `Welterweight ${bout.fighters.red.name} (12-4-0) vs. ${bout.fighters.blue.name} (18-4-0) BETTING ODDS: ${bout.fighters.red.name.split(" ").at(-1)} -150 ${bout.fighters.red.name} brings heavy hands and looks to end this early.`,
+      })),
+    );
+    // Mirrors `createDisabledFightOutlookSummarizer`/a failed Gemini call:
+    // every summary attempt returns "".
+    const summarize = vi.fn(async () => "");
+    const discovery = await SherdogEventDiscovery.create({
+      event: card,
+      storage,
+      permissionScope: "sherdog-read",
+      baseUrl: "https://www.sherdog.com",
+      summarizer: { summarize },
+      discoverOutlooks,
+      collectOutlooks,
+      discoverLiveBlog: vi.fn(async () => undefined),
+      clock: time,
+      timer: time,
+    });
+
+    discovery.start();
+    await time.advance(24 * 60 * 60 * 1000);
+    await discovery.idle();
+
+    expect(summarize).toHaveBeenCalledTimes(2);
+    const outlooks = discovery.getOutlooks();
+    expect(outlooks["bout-main"]).toBeDefined();
+    expect(outlooks["bout-main"]).not.toBe("");
+    expect(outlooks["bout-main"]).toContain("brings heavy hands");
+    expect(outlooks["bout-main"]).not.toContain("BETTING ODDS");
+    expect(outlooks["bout-prelim"]).toBeDefined();
     await discovery.close();
   });
 
