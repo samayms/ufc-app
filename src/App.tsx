@@ -173,7 +173,7 @@ function prefersReducedMotion(): boolean {
 export default function App() {
   const dashboard = useDashboard();
   const state = dashboard.data;
-  const { armedBoutIds, arm, disarm } = useFightNotifications();
+  const { armedBoutIds, arm, disarm, toggle } = useFightNotifications();
   const [notifyPopover, setNotifyPopover] = useState<{
     boutId: string;
     point: LongPressPoint;
@@ -854,11 +854,22 @@ export default function App() {
     // into the live screen's state.
     const changeSection = forUnderlay ? () => {} : setSection;
     if (entry.selectedFutureFight) {
+      const futureLiveView = boutViews[entry.selectedFutureFight.competitionId];
+      const futureBoutId = entry.selectedFutureFight.competitionId;
       return (
         <ScheduledFightPreview
           fight={entry.selectedFutureFight}
           upcoming={upcomingOdds}
-          liveView={boutViews[entry.selectedFutureFight.competitionId]}
+          liveView={futureLiveView}
+          {...(futureLiveView
+            ? {
+                notify: {
+                  armed: armedBoutIds.has(futureBoutId),
+                  onToggle: () =>
+                    toggle(futureBoutId, armedBoutIds.has(futureBoutId)),
+                },
+              }
+            : {})}
         />
       );
     }
@@ -904,6 +915,15 @@ export default function App() {
           upcoming={upcomingOdds}
           photosByCorner={photosByBoutId[entryView.bout.id]}
           liveView={entryView}
+          {...(archivedSelectionId
+            ? {}
+            : {
+                notify: {
+                  armed: armedBoutIds.has(entryView.bout.id),
+                  onToggle: () =>
+                    toggle(entryView.bout.id, armedBoutIds.has(entryView.bout.id)),
+                },
+              })}
         />
       );
     }

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { Bell, BellOff } from "lucide-react";
 
 import type { EspnScheduledFight, EspnScheduledFighter } from "../sources/espnSchedule.ts";
+import { ARM_FAILURE_MESSAGE, type ArmResult } from "../lib/push.ts";
 import type {
   Bout,
   BoutView,
@@ -33,6 +35,48 @@ const PREVIEW_SECTIONS: FightSection[] = ["tale", "odds"];
 
 function previewSectionDepth(key: string): number {
   return PREVIEW_SECTIONS.indexOf(key as FightSection);
+}
+
+/**
+ * The in-fight-screen counterpart to CardRail's long-press popover: an
+ * explicit on/off button for arming this fight's walkout notification,
+ * for when you're already reading the fight rather than scanning the bout
+ * order. Same armed state, same server calls — just a second way in.
+ */
+function NotifyToggle({
+  armed,
+  onToggle,
+}: {
+  armed: boolean;
+  onToggle: () => Promise<ArmResult>;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<keyof typeof ARM_FAILURE_MESSAGE>();
+
+  const handleClick = () => {
+    setPending(true);
+    setError(undefined);
+    void onToggle().then((result) => {
+      setPending(false);
+      if (!result.ok) setError(result.reason);
+    });
+  };
+
+  return (
+    <div className="notify-toggle-row">
+      <button
+        type="button"
+        className={`notify-toggle${armed ? " is-armed" : ""}`}
+        onClick={handleClick}
+        disabled={pending}
+        aria-pressed={armed}
+      >
+        {armed ? <BellOff size={14} /> : <Bell size={14} />}
+        {armed ? "Notifications on" : "Notify me for walkouts"}
+      </button>
+      {error && <span className="notify-toggle-error">{ARM_FAILURE_MESSAGE[error]}</span>}
+    </div>
+  );
 }
 
 function boutFighterToScheduledFighter(fighter: Fighter): EspnScheduledFighter {
@@ -420,12 +464,17 @@ export function ScheduledFightPreview({
   upcoming,
   photosByCorner,
   liveView,
+  notify,
 }: {
   fight: EspnScheduledFight;
   upcoming: UpcomingOddsState;
   photosByCorner?: Partial<Record<Corner, string>>;
   /** Collector market state when this scheduled preview becomes live. */
   liveView?: BoutView;
+  /** Only meaningful when `liveView` is set — a future ESPN fight that
+   *  hasn't become part of the tracked event yet has no real bout id to
+   *  arm. `armed` reads the current state; `onToggle` flips it. */
+  notify?: { armed: boolean; onToggle: () => Promise<ArmResult> };
 }) {
   const [active, setActive] = useState<FightSection>("tale");
   const previousActiveRef = useRef<string | null>(null);
@@ -476,6 +525,9 @@ export function ScheduledFightPreview({
           blue: fight.blue.headshotUrl,
         }}
       />
+      {notify && fight.status === "upcoming" && (
+        <NotifyToggle armed={notify.armed} onToggle={notify.onToggle} />
+      )}
       <MarketStrip
         latestOdds={stripOdds}
         preFightOdds={{}}

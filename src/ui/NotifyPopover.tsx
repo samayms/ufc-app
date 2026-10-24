@@ -1,17 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Bell, BellOff } from "lucide-react";
-import type { ArmResult } from "../lib/push.ts";
+import { ARM_FAILURE_MESSAGE, type ArmResult } from "../lib/push.ts";
 import "./notifyPopover.css";
-
-const FAILURE_MESSAGE: Record<
-  Exclude<ArmResult, { ok: true }>["reason"],
-  string
-> = {
-  unsupported: "Notifications aren't supported in this browser.",
-  "needs-install": "Add this app to your Home Screen first to get notified.",
-  "permission-denied": "Notifications are blocked for this app.",
-  unavailable: "Notifications aren't set up on the server yet.",
-};
 
 export interface NotifyPopoverProps {
   anchor: { x: number; y: number };
@@ -69,7 +59,7 @@ export function NotifyPopover({
       style={{ left: `${left}px`, top: `${top}px` }}
     >
       {error ? (
-        <span className="notify-popover-message">{FAILURE_MESSAGE[error]}</span>
+        <span className="notify-popover-message">{ARM_FAILURE_MESSAGE[error]}</span>
       ) : (
         <button
           type="button"

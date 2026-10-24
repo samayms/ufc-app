@@ -18,6 +18,16 @@ export type ArmResult =
       reason: "unsupported" | "needs-install" | "permission-denied" | "unavailable";
     };
 
+export const ARM_FAILURE_MESSAGE: Record<
+  Extract<ArmResult, { ok: false }>["reason"],
+  string
+> = {
+  unsupported: "Notifications aren't supported in this browser.",
+  "needs-install": "Add this app to your Home Screen first to get notified.",
+  "permission-denied": "Notifications are blocked for this app.",
+  unavailable: "Notifications aren't set up on the server yet.",
+};
+
 function isIosNonStandalone(): boolean {
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   if (!isIos) return false;

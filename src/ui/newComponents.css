@@ -72,6 +72,53 @@
   color: var(--market);
 }
 
+/* NotifyToggle — the in-fight-screen on/off button, the second way (besides
+   CardRail's long-press) to arm a walkout notification for this fight. */
+.notify-toggle-row {
+  display: flex;
+  justify-content: center;
+  padding: 0 0 var(--sp-2);
+}
+
+.notify-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.notify-toggle:disabled {
+  opacity: 0.6;
+}
+
+.notify-toggle.is-armed {
+  border-color: color-mix(in srgb, var(--market) 55%, transparent);
+  background: var(--market-dim);
+  color: var(--market);
+}
+
+.notify-toggle svg {
+  flex-shrink: 0;
+}
+
+.notify-toggle-error {
+  display: block;
+  margin-top: var(--sp-1);
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
 .event-card:hover,
 .event-card.is-selected {
   background: var(--surface-3);

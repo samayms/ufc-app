@@ -43,5 +43,18 @@ export function useFightNotifications() {
     });
   }, []);
 
-  return { armedBoutIds, arm, disarm };
+  /** Flips a fight's armed state — `armed` is the caller's current read of
+   *  it, since this hook's own state can lag a render by a tick. */
+  const toggle = useCallback(
+    async (boutId: string, armed: boolean): Promise<ArmResult> => {
+      if (armed) {
+        await disarm(boutId);
+        return { ok: true };
+      }
+      return arm(boutId);
+    },
+    [arm, disarm],
+  );
+
+  return { armedBoutIds, arm, disarm, toggle };
 }
