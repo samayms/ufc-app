@@ -39,9 +39,10 @@ function previewSectionDepth(key: string): number {
 
 /**
  * The in-fight-screen counterpart to CardRail's long-press popover: an
- * explicit on/off button for arming this fight's walkout notification,
- * for when you're already reading the fight rather than scanning the bout
- * order. Same armed state, same server calls — just a second way in.
+ * icon-only on/off button for arming this fight's walkout notification, for
+ * when you're already reading the fight rather than scanning the bout
+ * order. Same armed state, same server calls — just a second way in. Tucked
+ * into BoutHeader's own top-right corner so it never costs its own row.
  */
 function NotifyToggle({
   armed,
@@ -63,18 +64,19 @@ function NotifyToggle({
   };
 
   return (
-    <div className="notify-toggle-row">
+    <div className="notify-icon-toggle-wrap">
       <button
         type="button"
-        className={`notify-toggle${armed ? " is-armed" : ""}`}
+        className={`notify-icon-toggle${armed ? " is-armed" : ""}`}
         onClick={handleClick}
         disabled={pending}
         aria-pressed={armed}
+        aria-label={armed ? "Turn off walkout notification" : "Notify me for walkouts"}
+        title={armed ? "Notifications on" : "Notify me for walkouts"}
       >
-        {armed ? <BellOff size={14} /> : <Bell size={14} />}
-        {armed ? "Notifications on" : "Notify me for walkouts"}
+        {armed ? <BellOff size={15} /> : <Bell size={15} />}
       </button>
-      {error && <span className="notify-toggle-error">{ARM_FAILURE_MESSAGE[error]}</span>}
+      {error && <span className="notify-icon-toggle-error">{ARM_FAILURE_MESSAGE[error]}</span>}
     </div>
   );
 }
@@ -524,10 +526,12 @@ export function ScheduledFightPreview({
           red: fight.red.headshotUrl,
           blue: fight.blue.headshotUrl,
         }}
+        topRight={
+          notify && fight.status === "upcoming" ? (
+            <NotifyToggle armed={notify.armed} onToggle={notify.onToggle} />
+          ) : undefined
+        }
       />
-      {notify && fight.status === "upcoming" && (
-        <NotifyToggle armed={notify.armed} onToggle={notify.onToggle} />
-      )}
       <MarketStrip
         latestOdds={stripOdds}
         preFightOdds={{}}

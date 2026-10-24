@@ -72,51 +72,64 @@
   color: var(--market);
 }
 
-/* NotifyToggle — the in-fight-screen on/off button, the second way (besides
-   CardRail's long-press) to arm a walkout notification for this fight. */
-.notify-toggle-row {
-  display: flex;
-  justify-content: center;
-  padding: 0 0 var(--sp-2);
+/* BoutHeader's top-right slot — a small control (the notify toggle) tucked
+   into the tale-of-the-tape corner instead of costing its own row. */
+.tot {
+  position: relative;
 }
 
-.notify-toggle {
+.tot-top-right {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+
+/* NotifyToggle — the in-fight-screen on/off control, the second way
+   (besides CardRail's long-press) to arm a walkout notification. Icon-only
+   so it reads as a corner affordance, not a call-to-action banner. */
+.notify-icon-toggle-wrap {
+  position: relative;
+}
+
+.notify-icon-toggle {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: var(--sp-1) var(--sp-3);
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--text-muted);
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
-.notify-toggle:disabled {
+.notify-icon-toggle:disabled {
   opacity: 0.6;
 }
 
-.notify-toggle.is-armed {
+.notify-icon-toggle.is-armed {
   border-color: color-mix(in srgb, var(--market) 55%, transparent);
   background: var(--market-dim);
   color: var(--market);
 }
 
-.notify-toggle svg {
-  flex-shrink: 0;
-}
-
-.notify-toggle-error {
-  display: block;
-  margin-top: var(--sp-1);
-  text-align: center;
+.notify-icon-toggle-error {
+  position: absolute;
+  top: calc(100% + var(--sp-1));
+  right: 0;
+  z-index: 1;
+  width: 160px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-3);
+  box-shadow: 0 8px 24px var(--bg);
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  line-height: 1.35;
+  color: var(--text-muted);
+  text-align: right;
 }
 
 .event-card:hover,

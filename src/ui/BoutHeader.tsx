@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { BoutResult, BoutStatus, Corner, Fighter } from "../schema.ts";
 import {
   interpolateClockSeconds,
@@ -290,6 +290,7 @@ export function BoutHeader({
   result,
   photosByCorner,
   clockSync,
+  topRight,
 }: {
   weightClassLabel: string;
   titleFight: boolean;
@@ -302,9 +303,13 @@ export function BoutHeader({
   clockSync?: CollectorClockSync;
   /** Optional real photo per corner — falls back to initials when absent, same as CardRail's RailPhoto. */
   photosByCorner?: Partial<Record<Corner, string>>;
+  /** A small control tucked into this header's own top-right corner —
+   *  e.g. the walkout-notification toggle — so it costs no row of its own. */
+  topRight?: ReactNode;
 }) {
   return (
     <section className="tot" aria-label="Tale of the tape">
+      {topRight && <div className="tot-top-right">{topRight}</div>}
       <div className="tot-class">
         {weightClassLabel}
         {titleFight ? " · Title fight" : ""}
