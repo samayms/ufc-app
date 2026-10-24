@@ -250,8 +250,31 @@
   color: var(--text-ghost);
 }
 
-.event-card-fighter-lastname {
+/* Wraps the last name with its ranking badge (same `.rank-badge` markup as
+ * BoutHeader's tale-of-the-tape) so the badge sits next to the name without
+ * joining FitText's own measured box — FitText still gets the lastname's
+ * full available width via `flex: 1 1 auto; min-width: 0`, and the badge is
+ * `flex: none` so it never gets squeezed. */
+.event-card-fighter-lastname-row {
+  display: flex;
+  align-items: center;
   width: 100%;
+  min-width: 0;
+  gap: var(--sp-1);
+}
+
+.event-card-fighter-lastname-row.is-blue {
+  flex-direction: row-reverse;
+}
+
+.event-card-fighter-lastname-row :is(.rank-badge) {
+  flex: none;
+}
+
+.event-card-fighter-lastname {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   color: var(--red-corner-strong);
   font-family: var(--font-display);

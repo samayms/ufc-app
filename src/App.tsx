@@ -604,10 +604,12 @@ export default function App() {
           redFighter: {
             name: mainBout.fighters.red.name,
             photoUrl: mainBoutPhotoUrl("red"),
+            ranking: mainBout.fighters.red.ranking,
           },
           blueFighter: {
             name: mainBout.fighters.blue.name,
             photoUrl: mainBoutPhotoUrl("blue"),
+            ranking: mainBout.fighters.blue.ranking,
           },
         }
       : {}),
@@ -637,10 +639,22 @@ export default function App() {
           (upcomingEvent.status === "live" ||
             hasEventStarted(upcomingEvent.startsAt)),
         ...(corners?.red
-          ? { redFighter: { name: corners.red.name, photoUrl: corners.red.headshotUrl } }
+          ? {
+              redFighter: {
+                name: corners.red.name,
+                photoUrl: corners.red.headshotUrl,
+                ranking: corners.red.ranking,
+              },
+            }
           : {}),
         ...(corners?.blue
-          ? { blueFighter: { name: corners.blue.name, photoUrl: corners.blue.headshotUrl } }
+          ? {
+              blueFighter: {
+                name: corners.blue.name,
+                photoUrl: corners.blue.headshotUrl,
+                ranking: corners.blue.ranking,
+              },
+            }
           : {}),
       };
     });

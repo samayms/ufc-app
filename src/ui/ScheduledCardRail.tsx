@@ -65,8 +65,16 @@ export function ScheduledCardRail({
                 isSelected={false}
                 onSelect={() => onSelect(fight)}
                 disabled={isTbaMatchup(fight.red.name, fight.blue.name)}
-                red={{ name: fight.red.name, photoUrl: fight.red.headshotUrl }}
-                blue={{ name: fight.blue.name, photoUrl: fight.blue.headshotUrl }}
+                red={{
+                  name: fight.red.name,
+                  photoUrl: fight.red.headshotUrl,
+                  ranking: fight.red.ranking,
+                }}
+                blue={{
+                  name: fight.blue.name,
+                  photoUrl: fight.blue.headshotUrl,
+                  ranking: fight.blue.ranking,
+                }}
                 redIsLoser={winner === "blue"}
                 blueIsLoser={winner === "red"}
                 winnerCorner={winner === "red" || winner === "blue" ? winner : undefined}
