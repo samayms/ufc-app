@@ -139,8 +139,8 @@ import {
   type FightOutlookSummarizer,
 } from "./sherdogOutlookSummarizer.ts";
 import {
-  DEFAULT_SHERDOG_SCORER_PHOTOS_DIRECTORY,
   isValidSherdogScorerPhotoFilename,
+  resolveSherdogScorerPhotosDirectory,
   SHERDOG_SCORER_PHOTOS_API_PREFIX,
   SherdogScorerProfileStore,
 } from "./sherdogScorerProfiles.ts";
@@ -1495,11 +1495,15 @@ export async function createCollector(
           model: config.roundSummary.model,
         })
       : createDisabledSummarizer());
+  const sherdogScorerPhotosDirectory = resolveSherdogScorerPhotosDirectory(
+    config.persistencePath,
+  );
   const scorerProfileStore = await SherdogScorerProfileStore.create({
     storage,
     dataMode: config.dataMode,
     permissionScope: config.sherdog.permissionScope,
     baseUrl: config.sherdog.baseUrl,
+    dataDirectory: sherdogScorerPhotosDirectory,
   });
   const initializedSherdogJobs = await SherdogRoundJobs.create({
     summarizer,
@@ -1962,10 +1966,7 @@ export async function createCollector(
       if (!isValidSherdogScorerPhotoFilename(filename)) {
         throw new HttpRequestError(400, "Invalid scorer photo filename");
       }
-      const filePath = join(
-        DEFAULT_SHERDOG_SCORER_PHOTOS_DIRECTORY,
-        filename,
-      );
+      const filePath = join(sherdogScorerPhotosDirectory, filename);
       let fileBytes: Buffer;
       try {
         fileBytes = await readFile(filePath);

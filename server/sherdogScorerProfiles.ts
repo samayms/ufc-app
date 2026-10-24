@@ -35,10 +35,36 @@ const sherdogAuthorHubFixture = readFileSync(
 
 export const SHERDOG_SCORER_PROFILES_STORAGE_STREAM =
   "sherdog-scorer-profiles";
+/**
+ * Fallback only for callers that don't have a configured persistence path
+ * (e.g. standalone unit tests). Production and dev code must instead derive
+ * this directory from the app's real persistence path via
+ * `resolveSherdogScorerPhotosDirectory` — a bare relative path here resolves
+ * against the Node process's cwd, which in production is the container's
+ * ephemeral filesystem, not the persistent Fly volume.
+ */
 export const DEFAULT_SHERDOG_SCORER_PHOTOS_DIRECTORY =
   "./data/sherdog-scorer-photos";
+export const SHERDOG_SCORER_PHOTOS_DIRECTORY_NAME =
+  "sherdog-scorer-photos";
 export const SHERDOG_SCORER_PHOTOS_API_PREFIX =
   "/api/sherdog-scorer-photos/";
+
+/**
+ * Resolves the directory scorer photos are downloaded to and served from,
+ * anchored to the app's real persistence path (`PERSISTENCE_PATH` /
+ * `config.persistencePath`) rather than a bare relative string. That path
+ * already distinguishes fixture/dev (defaults to `./data`, so this is a
+ * no-op for local iteration) from production (an absolute path under the
+ * persistent Fly volume, e.g. `/data`), the same way `DB_PATH` and other
+ * persisted state already do — this directory just wasn't following that
+ * pattern.
+ */
+export function resolveSherdogScorerPhotosDirectory(
+  persistencePath: string,
+): string {
+  return join(persistencePath, SHERDOG_SCORER_PHOTOS_DIRECTORY_NAME);
+}
 /**
  * Vite-bundled asset (see `src/assets/sherdog-default-avatar.svg`). Served by
  * the Vite dev/build origin, not by the collector — a plain string constant

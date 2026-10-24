@@ -5,6 +5,7 @@ import {
   extractProfileImageUrl,
   isValidSherdogScorerPhotoFilename,
   normalizeScorerName,
+  resolveSherdogScorerPhotosDirectory,
   SHERDOG_DEFAULT_AVATAR_URL,
   SHERDOG_SCORER_PHOTOS_API_PREFIX,
   SherdogScorerProfileStore,
@@ -45,6 +46,20 @@ function createStore(
     ...overrides,
   });
 }
+
+describe("resolveSherdogScorerPhotosDirectory", () => {
+  it("resolves under the configured persistence path, not a bare relative string", () => {
+    expect(resolveSherdogScorerPhotosDirectory("/data")).toBe(
+      "/data/sherdog-scorer-photos",
+    );
+  });
+
+  it("is a no-op for local dev's default persistence path", () => {
+    expect(resolveSherdogScorerPhotosDirectory("./data")).toBe(
+      "data/sherdog-scorer-photos",
+    );
+  });
+});
 
 describe("normalizeScorerName", () => {
   it("lowercases, collapses whitespace, and trims", () => {
