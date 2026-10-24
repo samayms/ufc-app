@@ -22,7 +22,7 @@ self.addEventListener("push", (event) => {
     payload = {};
   }
 
-  const title = payload.title || "Walkouts starting";
+  const title = payload.title || "Walkouts";
   const body = payload.body || "";
   const boutId = payload.boutId;
 

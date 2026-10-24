@@ -114,7 +114,7 @@ export async function sendFightStartNotification(
 
   const payload: FightStartPushPayload = {
     boutId,
-    title: "Walkouts starting",
+    title: "Walkouts",
     body: boutDisplayName(db, boutId) ?? "Fight is starting",
   };
   const serializedPayload = JSON.stringify(payload);

@@ -129,7 +129,7 @@ describe("pushNotifications", () => {
     });
     expect(JSON.parse(payload as string)).toEqual({
       boutId: "bout-1",
-      title: "Walkouts starting",
+      title: "Walkouts",
       body: "Red Fighter vs Blue Fighter",
     });
   });
