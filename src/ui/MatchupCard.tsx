@@ -4,6 +4,7 @@ import "./newComponents.css";
 import { useFighterPhoto } from "./fighterPhoto.ts";
 import { isTbaFighter } from "../lib/tbaFighter.ts";
 import { useLongPress, type LongPressPoint } from "../hooks/useLongPress.ts";
+import { rankingBadge } from "./BoutHeader.tsx";
 
 /** Never shrink text past this fraction of its natural size — a label that
  * still doesn't fit at this size is left here and allowed to visually
@@ -129,6 +130,8 @@ export function FitText({
 export interface MatchupFighterEntry {
   name: string;
   photoUrl?: string;
+  /** Same ESPN-sourced ranking string `BoutHeader` reads from `Fighter.ranking` — parsed by the shared `rankingBadge`. */
+  ranking?: string;
 }
 
 function splitName(name: string): { first: string; last: string } {
@@ -160,6 +163,7 @@ export function MatchupFighter({
   const { first, last } = splitName(fighter.name);
   const loserSuffix = isLoser ? " is-loser" : "";
   const winnerSuffix = isWinner ? " is-winner" : "";
+  const badge = rankingBadge(fighter.ranking);
   return (
     <div className={`event-card-fighter${blueSuffix}${winnerSuffix}`}>
       <span
@@ -180,11 +184,18 @@ export function MatchupFighter({
         {!isTba && (
           <span className={`event-card-fighter-firstname${blueSuffix}${loserSuffix}`}>{first}</span>
         )}
-        <FitText
-          text={isTba ? "TBA" : last}
-          className={`event-card-fighter-lastname${blueSuffix}${loserSuffix}`}
-          minScale={FIGHTER_NAME_MIN_SCALE}
-        />
+        <span className={`event-card-fighter-lastname-row${blueSuffix}`}>
+          <FitText
+            text={isTba ? "TBA" : last}
+            className={`event-card-fighter-lastname${blueSuffix}${loserSuffix}`}
+            minScale={FIGHTER_NAME_MIN_SCALE}
+          />
+          {badge && (
+            <span className={`rank-badge${badge === "C" ? " rank-badge-champion" : ""}`}>
+              <span className="rank-badge-text">{badge}</span>
+            </span>
+          )}
+        </span>
       </span>
     </div>
   );

@@ -92,10 +92,12 @@ export function CardRail({
                   red={{
                     name: bout.fighters.red.name,
                     photoUrl: photosByBoutId?.[bout.id]?.red,
+                    ranking: bout.fighters.red.ranking,
                   }}
                   blue={{
                     name: bout.fighters.blue.name,
                     photoUrl: photosByBoutId?.[bout.id]?.blue,
+                    ranking: bout.fighters.blue.ranking,
                   }}
                   redIsLoser={winner === "blue"}
                   blueIsLoser={winner === "red"}

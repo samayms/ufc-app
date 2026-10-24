@@ -289,4 +289,30 @@ describe("ScheduledCardRail", () => {
     expect(markup).not.toContain("event-card-fighter-lastname-compact");
     expect(markup).not.toContain("event-card-fighter-lastname-tight");
   });
+
+  it("shows a rank badge for a ranked fighter and none for an unranked one", () => {
+    const rankedCard: EspnScheduledCard = {
+      ...card,
+      sections: [
+        {
+          ...card.sections[0]!,
+          fights: [
+            fight({
+              competitionId: "ranked",
+              matchNumber: 1,
+              red: fighter("Ranked Red", { ranking: "#3 Lightweight" }),
+              blue: fighter("Unranked Blue"),
+            }),
+          ],
+        },
+      ],
+    };
+
+    const markup = renderToStaticMarkup(
+      <ScheduledCardRail card={rankedCard} onSelect={() => undefined} />,
+    );
+
+    expect(markup).toContain("rank-badge");
+    expect(markup).toContain(">3<");
+  });
 });

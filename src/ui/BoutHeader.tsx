@@ -15,7 +15,7 @@ import { isTbaFighter } from "../lib/tbaFighter.ts";
  * fighter is unranked or the string doesn't match a recognized shape —
  * absence over a fabricated badge.
  */
-function rankingBadge(ranking: string | undefined): string | null {
+export function rankingBadge(ranking: string | undefined): string | null {
   if (ranking === undefined) return null;
   if (/champion/i.test(ranking)) return "C";
   const match = ranking.match(/^#(\d+)/);
