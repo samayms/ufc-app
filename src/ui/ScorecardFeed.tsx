@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { BoutView, SherdogScorerCard, SherdogScorerProfile } from "../schema.ts";
 import defaultScorerAvatar from "../assets/sherdog-default-avatar.svg";
 import {
@@ -60,8 +60,8 @@ function ScorerAvatar({
       className="scorecard-judge-avatar"
       src={imageFailed ? defaultScorerAvatar : profilePhoto}
       alt=""
-      width={32}
-      height={32}
+      width={24}
+      height={24}
       loading="lazy"
       onError={() => setImageFailed(true)}
     />
@@ -201,7 +201,7 @@ function groupByJudge(
   return groups;
 }
 
-function RoundChip({
+function ScoreChip({
   entry,
   fighters,
 }: {
@@ -209,26 +209,17 @@ function RoundChip({
   fighters: { red: string; blue: string };
 }) {
   if (entry?.card.roundScore === undefined) {
-    return (
-      <div className="scorecard-round-cell">
-        <div className="scorecard-round-chip scorecard-round-chip-empty">—</div>
-        <div className="scorecard-round-bar scorecard-round-bar-empty" />
-      </div>
-    );
+    return <div className="scorecard-round-chip scorecard-round-chip-empty">—</div>;
   }
 
   const corner = matchWinnerCorner(entry.card.winner, fighters);
   const cornerModifier = corner ? ` scorecard-round-chip-${corner}` : "";
-  const barModifier = corner ? ` scorecard-round-bar-${corner}` : "";
   return (
-    <div className="scorecard-round-cell">
-      <div
-        className={`scorecard-round-chip num${cornerModifier}`}
-        title={entry.card.roundScore}
-      >
-        {formatScore(entry.card.roundScore)}
-      </div>
-      <div className={`scorecard-round-bar${barModifier}`} />
+    <div
+      className={`scorecard-round-chip${cornerModifier}`}
+      title={entry.card.roundScore}
+    >
+      {formatScore(entry.card.roundScore)}
     </div>
   );
 }
@@ -273,11 +264,22 @@ export function ScorecardFeed({
 
   if (rows.length === 0) return null;
 
+  const gridStyle = { "--rounds": scheduledRounds } as CSSProperties;
+
   return (
     <section
       className="panel scorecard-panel"
       aria-label={allRounds ? "Sherdog scorecards" : `Sherdog scorecards through round ${boundary}`}
     >
+      <div className="scorecard-row scorecard-head" style={gridStyle}>
+        <span className="scorecard-head-label">Sherdog</span>
+        {Array.from({ length: scheduledRounds }, (_, index) => (
+          <span className="scorecard-head-label scorecard-head-round" key={index + 1}>
+            {`R${index + 1}`}
+          </span>
+        ))}
+        <span className="scorecard-head-label scorecard-head-total">Total</span>
+      </div>
       <ul className="scorecard-list">
         {rows.map(({ judge, boundedEntries }) => {
           const totals = runningScore(boundedEntries, fighters);
@@ -296,37 +298,36 @@ export function ScorecardFeed({
               : winnerCorner === "blue"
                 ? `${totals.blue}-${totals.red}`
                 : `${totals.red}-${totals.blue}`;
+          const totalClassName =
+            winnerCorner === undefined
+              ? "scorecard-total"
+              : `scorecard-total ${cornerClassName(winnerCorner)}`;
           return (
-            <li className="scorecard-judge" key={judge.scorer}>
-              <div className="scorecard-judge-header">
+            <li className="scorecard-row scorecard-judge" key={judge.scorer} style={gridStyle}>
+              <div className="scorecard-judge-identity">
                 <ScorerAvatar scorer={judge.scorer} profiles={scorerProfiles} />
-                <strong className="scorecard-judge-name">{judge.scorer}</strong>
-                {totalsText !== undefined && (
-                  <span className="scorecard-judge-score num" title={totalsText}>
-                    {formatScore(totalsText)}
-                  </span>
-                )}
-                {winnerCorner !== undefined && (
-                  <span className={`scorecard-judge-winner ${cornerClassName(winnerCorner)}`}>
-                    {lastName(fighters[winnerCorner])}
-                  </span>
-                )}
+                <div className="scorecard-judge-text">
+                  <strong className="scorecard-judge-name">{judge.scorer}</strong>
+                  {totals === undefined ? null : winnerCorner === undefined ? (
+                    <span className="scorecard-judge-winner">Even</span>
+                  ) : (
+                    <span className={`scorecard-judge-winner ${cornerClassName(winnerCorner)}`}>
+                      {lastName(fighters[winnerCorner])}
+                    </span>
+                  )}
+                </div>
               </div>
-              <div
-                className="scorecard-round-grid"
-                style={{ gridTemplateColumns: `repeat(${scheduledRounds}, 1fr)` }}
-              >
-                {Array.from({ length: scheduledRounds }, (_, index) => {
-                  const roundNumber = index + 1;
-                  const entry =
-                    roundNumber <= boundary
-                      ? judge.entries.find((candidate) => candidate.round === roundNumber)
-                      : undefined;
-                  return (
-                    <RoundChip key={roundNumber} entry={entry} fighters={fighters} />
-                  );
-                })}
-              </div>
+              {Array.from({ length: scheduledRounds }, (_, index) => {
+                const roundNumber = index + 1;
+                const entry =
+                  roundNumber <= boundary
+                    ? judge.entries.find((candidate) => candidate.round === roundNumber)
+                    : undefined;
+                return <ScoreChip key={roundNumber} entry={entry} fighters={fighters} />;
+              })}
+              <span className={totalClassName} title={totalsText}>
+                {totalsText === undefined ? "" : formatScore(totalsText)}
+              </span>
             </li>
           );
         })}

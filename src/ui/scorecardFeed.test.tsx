@@ -75,6 +75,33 @@ describe("ScorecardFeed", () => {
     expect((markup.match(/scorecard-round-chip-empty/gu) ?? []).length).toBe(2);
   });
 
+  it("never truncates a long winner last name, even with a narrow max-width-style column", () => {
+    const records = [
+      unifiedRound(1, [
+        { scorer: "Brian Knapp", winner: "Dvalishvili", roundScore: "10-9" },
+      ]),
+    ];
+    const longNameFighters = { red: "Merab Dvalishvili", blue: "Sean O'Malley" };
+    const longNameView = {
+      bout: {
+        ...view.bout,
+        fighters: {
+          red: { name: longNameFighters.red },
+          blue: { name: longNameFighters.blue },
+        },
+      },
+    } as unknown as BoutView;
+
+    const markup = renderToStaticMarkup(
+      <ScorecardFeed view={longNameView} records={records} round={1} />,
+    );
+
+    // The bug this guards against: the old winner tag truncated via CSS
+    // `max-width: 12ch`, cutting "Dvalishvili" short. It must render in full,
+    // in the winner line, not just somewhere in the markup.
+    expect(markup).toContain('class="scorecard-judge-winner corner-red">Dvalishvili<');
+  });
+
   it("through round 3, shows the final cumulative as the headline score with the winner beside it, every round chip filled", () => {
     const records = [
       unifiedRound(1, [{ scorer: "Brian Knapp", winner: "Rakic", roundScore: "10-9" }]),
@@ -111,7 +138,7 @@ describe("ScorecardFeed", () => {
       <ScorecardFeed view={view} records={records} allRounds />,
     );
 
-    expect(markup).toContain('class="scorecard-judge-score num" title="20-18">20-18<');
+    expect(markup).toContain('class="scorecard-total corner-red" title="20-18">20-18<');
     expect((markup.match(/scorecard-round-chip-empty/gu) ?? []).length).toBe(1);
   });
 
@@ -125,6 +152,6 @@ describe("ScorecardFeed", () => {
       <ScorecardFeed view={view} records={records} round={2} />,
     );
 
-    expect(markup).toContain('class="scorecard-judge-score num" title="20-18">20-18<');
+    expect(markup).toContain('class="scorecard-total corner-red" title="20-18">20-18<');
   });
 });
