@@ -515,6 +515,88 @@ describe("MarketTickStore", () => {
     await store.close();
   });
 
+  it("captures a confirmed market snapshot for a finish round that never got a round boundary", async () => {
+    // A fight that ends by mid-round stoppage never fires
+    // PROVISIONAL_ROUND_ENDED/ROUND_ENDED for its final round — FIGHT_ENDED
+    // fires instead. MarketTickStore must synthesize the equivalent
+    // ROUND_ENDED-shaped boundary from FIGHT_ENDED so the finish round still
+    // gets a "confirmed" snapshot, reflecting the latest tick available at
+    // the moment the stoppage was detected.
+    const { bus, storage, store } = await setup();
+    await store.appendTick(tick("red"));
+    await store.appendTick(tick("blue"));
+    await store.appendTick(
+      tick("red", {
+        bid: 0.95,
+        ask: 0.97,
+        sourceUpdatedAt: at(8_000),
+        receivedAt: at(8_000),
+      }),
+    );
+
+    bus.emit({
+      type: "FIGHT_ENDED",
+      boutId: BOUT_ID,
+      round: 2,
+      detectedAt: at(10_000),
+    });
+    await store.idle();
+
+    expect(store.getSnapshots(BOUT_ID, 2)).toEqual([
+      expect.objectContaining({
+        boundaryType: "confirmed",
+        takenAt: at(10_000),
+        outcomes: expect.arrayContaining([
+          expect.objectContaining({ outcome: "red", midpoint: 0.96 }),
+        ]),
+      }),
+    ]);
+    await expect(
+      storage.read(MARKET_SNAPSHOTS_STORAGE_STREAM),
+    ).resolves.toHaveLength(1);
+    await store.close();
+  });
+
+  it("does not clobber or duplicate a real ROUND_ENDED boundary when FIGHT_ENDED fires for a fight that goes the distance", async () => {
+    const { bus, storage, store } = await setup();
+    await store.appendTick(tick("red"));
+    await store.appendTick(tick("blue"));
+
+    bus.emit({
+      type: "ROUND_ENDED",
+      boutId: BOUT_ID,
+      round: 3,
+      detectedAt: at(5_000),
+      confirmation: "period_transition",
+    });
+    await store.idle();
+
+    const confirmedBeforeFightEnded = store.getSnapshots(BOUT_ID, 3);
+    expect(confirmedBeforeFightEnded).toEqual([
+      expect.objectContaining({ boundaryType: "confirmed", takenAt: at(5_000) }),
+    ]);
+    await expect(
+      storage.read(MARKET_SNAPSHOTS_STORAGE_STREAM),
+    ).resolves.toHaveLength(1);
+
+    // FIGHT_ENDED fires immediately after, as it does for a decision. It
+    // must not overwrite the already-confirmed round-3 snapshot with its own
+    // (later) detectedAt, nor create a duplicate.
+    bus.emit({
+      type: "FIGHT_ENDED",
+      boutId: BOUT_ID,
+      round: 3,
+      detectedAt: at(5_200),
+    });
+    await store.idle();
+
+    expect(store.getSnapshots(BOUT_ID, 3)).toEqual(confirmedBeforeFightEnded);
+    await expect(
+      storage.read(MARKET_SNAPSHOTS_STORAGE_STREAM),
+    ).resolves.toHaveLength(1);
+    await store.close();
+  });
+
   it("restores tick history, latest state, freshness, and unique snapshots after restart", async () => {
     const storage = new MemoryStorage();
     const first = await setup({ storage });

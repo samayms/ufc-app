@@ -912,6 +912,9 @@ export class MarketTickStore implements TickHistorySource {
       this.eventBus.subscribe("ROUND_ENDED", (event) => {
         this.enqueue(() => this.onBoundary(event));
       }),
+      this.eventBus.subscribe("FIGHT_ENDED", (event) => {
+        this.enqueue(() => this.onFightEnded(event));
+      }),
     );
   }
 
@@ -1328,6 +1331,36 @@ export class MarketTickStore implements TickHistorySource {
       "confirmed",
       takenAt,
     );
+  }
+
+  private async onFightEnded(
+    event: Extract<CollectorEvent, { type: "FIGHT_ENDED" }>,
+  ): Promise<void> {
+    await this.restore();
+    // A fight that ends by mid-round stoppage never fires a
+    // PROVISIONAL_ROUND_ENDED/ROUND_ENDED boundary for its final round — the
+    // round just never "ends" normally, the fight ends inside it. Without a
+    // synthesized boundary here, the UI is left with no "confirmed" market
+    // snapshot for that round (or a stale leftover "provisional" one taken
+    // before the finish). Mirror roundStats.ts's onFightEnded: synthesize the
+    // same ROUND_ENDED-shaped boundary, but only when no confirmed snapshot
+    // already exists for that round (a fight that goes the distance already
+    // got its real ROUND_ENDED boundary, with a detectedAt that must not be
+    // clobbered by FIGHT_ENDED's later timestamp).
+    const alreadyConfirmed = [...this.snapshots.values()].some(
+      (snapshot) =>
+        snapshot.boutId === event.boutId &&
+        snapshot.round === event.round &&
+        snapshot.boundaryType === "confirmed",
+    );
+    if (alreadyConfirmed) return;
+    await this.onBoundary({
+      type: "ROUND_ENDED",
+      boutId: event.boutId,
+      round: event.round,
+      detectedAt: event.detectedAt,
+      confirmation: "fight_completed",
+    });
   }
 
   private async snapshotBoundary(
