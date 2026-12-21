@@ -1,12 +1,16 @@
 # Litestream replication config for the SQLite volume.
 #
-# Run as: litestream replicate -config /app/litestream.yml -exec "node server/main.ts"
+# Started by docker-entrypoint.sh, which first runs
+#   litestream restore -config /app/litestream.yml -if-db-not-exists -if-replica-exists $DB_PATH
+# and then execs
+#   litestream replicate -config /app/litestream.yml -exec "node server/main.ts"
 #
-# In `-exec` mode litestream restores /data/ufc.db from the replica
-# automatically when the file is absent (fresh volume, disaster recovery)
-# and otherwise leaves an existing database alone, then execs the app and
-# keeps replicating alongside it. On SIGTERM/SIGINT it stops the exec'd
-# process and performs one final sync before exiting, so a graceful Fly
+# Litestream 0.3.x does NOT restore in `-exec` mode, hence the explicit
+# restore step. It leaves an existing database alone and continues when no
+# backup exists yet; any other restore failure stops startup so an empty
+# database is never replicated over the backup. After that, litestream runs
+# the app and keeps replicating alongside it. On SIGTERM/SIGINT it stops the
+# app and performs one final sync before exiting, so a graceful Fly
 # deploy/restart never loses the last few writes.
 #
 # Credentials are read only from the environment — nothing here is

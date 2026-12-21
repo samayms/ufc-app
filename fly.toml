@@ -53,6 +53,7 @@ primary_region = "ewr"
     path = "/api/health"
     timeout = "5s"
 
-# The container's ENTRYPOINT (see Dockerfile) already runs
-# `litestream replicate -exec "node server/main.ts"` — no [processes]
+# The container's ENTRYPOINT (see Dockerfile) is docker-entrypoint.sh: it
+# restores /data/ufc.db from the backup if missing, then runs
+# `litestream replicate -exec "node server/main.ts"` - no [processes]
 # override needed here.

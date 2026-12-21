@@ -57,11 +57,11 @@ COPY package.json package-lock.json ./
 COPY server ./server
 COPY src ./src
 COPY drizzle.config.ts ./
-COPY litestream.yml ./
+COPY litestream.yml docker-entrypoint.sh ./
 COPY --from=builder /app/dist ./dist
 
-RUN mkdir -p /data
+RUN mkdir -p /data && chmod +x /app/docker-entrypoint.sh
 
 EXPOSE 8600
 
-ENTRYPOINT ["litestream", "replicate", "-config", "/app/litestream.yml", "-exec", "node --env-file-if-exists=.env server/main.ts"]
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
