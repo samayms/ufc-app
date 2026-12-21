@@ -33,11 +33,6 @@ __pycache__/
 /DESIGN.md
 /PRODUCT.md
 /PROGRESS.md
-/ufc-live-data-architecture.md
-/ufc-live-data-implementation-spec.md
-/LIVE_CARD_VALIDATION.md
-/WEEKEND_RUNBOOK.md
-/cito-live-round-stats-weekend-test.md
 /*PLAN*.md
 /*HANDOFF*.md
 /*NOTES*.md
@@ -56,13 +51,3 @@ __pycache__/
 /playwright-report/
 /test-results/
 /coverage/
-
-# Unpacked brand source files; product copies live under src/assets/brand/
-/kalshi-logos/
-/pm-logos-and-fonts/
-/betmgm-logo.webp
-/Bet365-Logo.png
-
-# Design handoff export (claude.ai/design project download); already ported
-# into the app via src/ui/ScheduledFightPreview.tsx, FighterProfile.tsx, etc.
-/UFC fighter profile redesign/

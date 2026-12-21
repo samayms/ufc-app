@@ -107,7 +107,7 @@ export function matchSegmentToBout(
 }
 
 /**
- * Sherdog's hard rule (documented in WEEKEND_RUNBOOK.md): a 403 means stop
+ * Sherdog's hard rule: a 403 means stop
  * immediately. No retries, no user-agent or proxy rotation.
  */
 export class SherdogForbiddenError extends Error {
