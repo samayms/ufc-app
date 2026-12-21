@@ -564,7 +564,7 @@ export class SupervisedMarketTransport implements MarketTransport {
       }),
       socket.onMessage((data) => {
         this.messageQueue = this.messageQueue
-          .then(() => this.handleRawMessage(data))
+          .then(() => this.handleRawMessage(socket, data))
           .catch((error: unknown) => {
             this.emit({
               type: "error",
@@ -593,6 +593,7 @@ export class SupervisedMarketTransport implements MarketTransport {
 
   private async handleOpen(socket: MarketSocket): Promise<void> {
     if (socket !== this.socket || !this.desired) return;
+    this.connectedState = false;
     this.rebuilt.clear();
     this.buffered.clear();
     await this.tickStore.markStale(this.source, this.nowIso());
@@ -601,7 +602,13 @@ export class SupervisedMarketTransport implements MarketTransport {
     this.emit({ type: "open", source: this.source });
   }
 
-  private async handleRawMessage(raw: unknown): Promise<void> {
+  private async handleRawMessage(
+    socket: MarketSocket,
+    raw: unknown,
+  ): Promise<void> {
+    // Messages can still be queued from a socket that has been replaced. They
+    // must not count towards rebuilding the new one, which sends full books.
+    if (socket !== this.socket) return;
     const receivedAt = this.nowIso();
     let normalized:
       | NormalizedTransportMessage
@@ -632,11 +639,13 @@ export class SupervisedMarketTransport implements MarketTransport {
       ? normalized
       : [normalized];
     for (const message of messages) {
-      await this.handleNormalizedMessage(message);
+      if (socket !== this.socket) return;
+      await this.handleNormalizedMessage(socket, message);
     }
   }
 
   private async handleNormalizedMessage(
+    socket: MarketSocket,
     message: NormalizedTransportMessage,
   ): Promise<void> {
     if (
@@ -659,19 +668,23 @@ export class SupervisedMarketTransport implements MarketTransport {
     }
 
     await this.ingestTicks(message.ticks);
-    if (message.kind !== "snapshot") return;
+    if (message.kind !== "snapshot" || socket !== this.socket) return;
 
     this.rebuilt.add(message.subscriptionId);
     const pending = this.buffered.get(message.subscriptionId) ?? [];
     this.buffered.delete(message.subscriptionId);
     for (const delta of pending) await this.ingestTicks(delta.ticks);
+    if (socket !== this.socket) return;
 
+    // Polymarket re-sends a full book on every trade. Only the snapshot that
+    // finishes a rebuild changes freshness.
     if (
+      !this.connectedState &&
       this.currentSubscriptions.every(({ externalId }) =>
         this.rebuilt.has(externalId),
       )
     ) {
-      await this.completeRebuild();
+      await this.completeRebuild(socket);
     }
   }
 
@@ -694,10 +707,13 @@ export class SupervisedMarketTransport implements MarketTransport {
     }
   }
 
-  private async completeRebuild(): Promise<void> {
+  private async completeRebuild(socket: MarketSocket): Promise<void> {
     this.reconnectAttempt = 0;
-    this.connectedState = true;
+    // Connected only once this succeeds, so a failed write is retried on the
+    // next full book.
     await this.tickStore.markFresh(this.source, this.nowIso());
+    if (socket !== this.socket) return;
+    this.connectedState = true;
     for (const resolve of this.readyWaiters) resolve(true);
     this.readyWaiters.clear();
   }

@@ -13,6 +13,8 @@ owner before adding anything that redistributes source data in bulk.
 - One test file: `npx vitest run path/to/file.test.ts`
 - Run the UI: `npm run dev`; add `?demo=live` for a fake in-progress fight
 - Run the collector: `npm run collector` (fixture mode)
+- Event-start load test, no network: `npm run loadtest -- --throttle`. Run it
+  after changing the tick store, market transports, storage or SSE push.
 - Needs Node 24
 
 ## Definition of done

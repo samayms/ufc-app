@@ -1,17 +1,19 @@
 import {
   appendFile,
   mkdir,
+  open,
   readdir,
   rename,
   stat,
   truncate,
-  writeFile,
 } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import type { RetentionPolicy } from "./retention.ts";
 
 export const DEFAULT_DATA_DIRECTORY = "./data";
+/** Rows serialized per turn of a rewrite, so a large one cannot freeze the app. */
+const REWRITE_CHUNK_RECORDS = 500;
 
 export interface Storage {
   append(stream: string, record: unknown): Promise<void>;
@@ -273,9 +275,17 @@ export class JsonlStorage implements Storage {
     records: readonly unknown[],
   ): Promise<void> {
     assertStreamName(stream);
-    const serialized = records.map(serializeRecord);
+    // Small rewrites are captured now, so callers may keep mutating their
+    // records. Large ones are serialized in chunks as they are written, so
+    // their records must not change until this resolves.
+    const contents = records.length <= REWRITE_CHUNK_RECORDS
+      ? records.map(serializeRecord)
+      : undefined;
+    const captured = contents === undefined ? [...records] : [];
     await this.enqueueWrite(stream, () =>
-      this.replaceSerialized(stream, serialized)
+      contents === undefined
+        ? this.replaceRecords(stream, captured, serializeRecord)
+        : this.replaceRecords(stream, contents, (line) => line)
     );
   }
 
@@ -308,10 +318,7 @@ export class JsonlStorage implements Storage {
       // operation as the streaming read. Calling public replace() here would
       // deadlock behind this operation; doing read()+replace() outside it
       // would allow an intervening append to be silently discarded.
-      await this.replaceSerialized(
-        stream,
-        result.records.map(serializeRecord),
-      );
+      await this.replaceRecords(stream, result.records, serializeRecord);
       return { before: result.before, after: result.records.length };
     });
   }
@@ -416,17 +423,26 @@ export class JsonlStorage implements Storage {
     await appendFile(path, `${separator}${serialized}\n`, "utf8");
   }
 
-  private async replaceSerialized(
+  private async replaceRecords<Item>(
     stream: string,
-    records: readonly string[],
+    records: readonly Item[],
+    serialize: (record: Item) => string,
   ): Promise<void> {
     await mkdir(this.directory, { recursive: true });
     const path = this.streamPath(stream);
     const temporaryPath = `${path}.replace`;
-    const contents =
-      records.length === 0 ? "" : `${records.join("\n")}\n`;
 
-    await writeFile(temporaryPath, contents, "utf8");
+    const file = await open(temporaryPath, "w");
+    try {
+      for (let start = 0; start < records.length; start += REWRITE_CHUNK_RECORDS) {
+        const lines = records
+          .slice(start, start + REWRITE_CHUNK_RECORDS)
+          .map((record) => `${serialize(record)}\n`);
+        await file.writeFile(lines.join(""), "utf8");
+      }
+    } finally {
+      await file.close();
+    }
     await rename(temporaryPath, path);
     this.recoveredStreams.add(stream);
   }

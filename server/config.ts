@@ -84,7 +84,7 @@ export type CollectorEnvironment = Readonly<
   Record<string, string | undefined>
 >;
 
-const LIVE_REQUIRED_CREDENTIALS: readonly CredentialEnvName[] = [
+export const LIVE_REQUIRED_CREDENTIALS: readonly CredentialEnvName[] = [
   "ODDS_API_IO_KEY",
   "THE_ODDS_API_KEY",
   "KALSHI_API_KEY_ID",

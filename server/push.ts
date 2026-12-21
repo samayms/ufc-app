@@ -11,6 +11,12 @@ export const DEFAULT_SSE_BUFFER_SIZE = 256;
 export const DEFAULT_HEARTBEAT_MS = 15_000;
 /** UI flush cadence: client writes are coalesced to fire at most this often. */
 export const DEFAULT_FLUSH_MS = 500;
+/**
+ * A client with this much unsent data has stopped reading (a sleeping phone,
+ * a dropped network). It is disconnected so the backlog cannot exhaust memory;
+ * the browser reconnects and gets a fresh bootstrap.
+ */
+export const MAX_CLIENT_BACKLOG_BYTES = 8 * 1024 * 1024;
 /** Bound replay history without rewriting the stream on every event. */
 const SSE_EVENT_COMPACTION_INTERVAL = 100;
 
@@ -30,7 +36,10 @@ export interface PersistedSseEvent {
 export interface SsePushOptions {
   storage: Storage;
   getBootstrap: () => unknown;
-  /** Live mode can skip replaying an unbounded historical event log. */
+  /**
+   * Live mode sets this false: past events are neither replayed at startup nor
+   * written to disk, since nothing would read them back.
+   */
   restoreHistory?: boolean;
   secrets?: readonly string[];
   path?: string;
@@ -301,7 +310,7 @@ export class SsePush {
     this.heartbeat = setInterval(() => {
       const comment = `: heartbeat ${this.now()}\n\n`;
       for (const client of this.clients) {
-        client.write(comment);
+        this.writeToClient(client, comment);
       }
     }, heartbeatMs);
     (
@@ -394,11 +403,13 @@ export class SsePush {
         data: sanitizeClientPayload(data, this.secrets),
         createdAt: this.now(),
       };
-      await this.storage.append(this.storageStream, published);
+      if (this.restoreHistory) {
+        await this.storage.append(this.storageStream, published);
+        this.appendsSinceCompaction += 1;
+      }
       this.lastEventId = published.id;
       this.buffer.push(published);
       this.trimBuffer();
-      this.appendsSinceCompaction += 1;
       if (
         this.appendsSinceCompaction >= SSE_EVENT_COMPACTION_INTERVAL
       ) {
@@ -460,7 +471,7 @@ export class SsePush {
   private enqueueOutbound(event: PersistedSseEvent): void {
     if (this.flushIntervalMs === 0) {
       const formatted = formatEvent(event);
-      for (const client of this.clients) client.write(formatted);
+      for (const client of this.clients) this.writeToClient(client, formatted);
       return;
     }
     const key = marketTickKey(event.data);
@@ -494,8 +505,17 @@ export class SsePush {
     this.pendingOutbound = [];
     this.pendingMarketTicks.clear();
     for (const client of this.clients) {
-      client.write(outbound);
+      this.writeToClient(client, outbound);
     }
+  }
+
+  private writeToClient(client: ServerResponse, text: string): void {
+    if (client.writableLength > MAX_CLIENT_BACKLOG_BYTES) {
+      this.clients.delete(client);
+      client.destroy();
+      return;
+    }
+    client.write(text);
   }
 
   private async restoreFromStorage(): Promise<void> {

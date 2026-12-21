@@ -857,6 +857,12 @@ export class MarketTickStore implements TickHistorySource {
 
   private readonly freshnessHistory: SourceFreshnessRecord[] = [];
 
+  /** Newest entry per source, so a live update never rescans the history. */
+  private readonly latestFreshness = new Map<
+    MarketSource,
+    { fresh: boolean; at: number }
+  >();
+
   private readonly unsubscribers: Array<() => void> = [];
 
   private restorePromise: Promise<void> | undefined;
@@ -872,6 +878,8 @@ export class MarketTickStore implements TickHistorySource {
   // here. idle() and close() still wait for this queue, so tests and a clean
   // shutdown continue to observe the rewrite's effect.
   private historyPersistQueue: Promise<void> = Promise.resolve();
+
+  private historyRewritesPending = 0;
 
   constructor(options: MarketTickStoreOptions) {
     const staleAfterMs =
@@ -1211,11 +1219,46 @@ export class MarketTickStore implements TickHistorySource {
     });
 
     this.freshnessHistory.splice(0);
+    this.latestFreshness.clear();
     await readStorageRecords(this.storage, MARKET_FRESHNESS_STORAGE_STREAM, (record) => {
-      if (isFreshnessRecord(record)) {
-        this.freshnessHistory.push({ ...record });
+      if (isFreshnessRecord(record) && this.changesFreshness(record)) {
+        this.rememberFreshness({ ...record });
       }
     });
+  }
+
+  /**
+   * False for a repeat of the source's current state, which only needs its
+   * time noted. An out-of-order record always counts: it can change the past.
+   */
+  private changesFreshness(record: SourceFreshnessRecord): boolean {
+    const latest = this.latestFreshness.get(record.source);
+    const at = Date.parse(record.changedAt);
+    if (
+      latest === undefined ||
+      latest.fresh !== record.fresh ||
+      at < latest.at
+    ) {
+      return true;
+    }
+    latest.at = at;
+    return false;
+  }
+
+  private rememberFreshness(record: SourceFreshnessRecord): void {
+    this.freshnessHistory.push(record);
+    const at = Date.parse(record.changedAt);
+    const latest = this.latestFreshness.get(record.source);
+    if (latest === undefined || at >= latest.at) {
+      this.latestFreshness.set(record.source, { fresh: record.fresh, at });
+    }
+  }
+
+  private sourceIsFreshAt(source: MarketSource, at: number): boolean {
+    const latest = this.latestFreshness.get(source);
+    if (latest === undefined) return true;
+    if (latest.at <= at) return latest.fresh;
+    return sourceFreshAt(this.freshnessHistory, source, at);
   }
 
   private recordFreshness(
@@ -1237,11 +1280,12 @@ export class MarketTickStore implements TickHistorySource {
         fresh,
         changedAt: timestampValue,
       };
+      if (!this.changesFreshness(record)) return;
       await this.storage.append(
         MARKET_FRESHNESS_STORAGE_STREAM,
         record,
       );
-      this.freshnessHistory.push(record);
+      this.rememberFreshness(record);
     });
   }
 
@@ -1249,11 +1293,7 @@ export class MarketTickStore implements TickHistorySource {
     state: BookState,
     at: number,
   ): LocalOrderBookState {
-    const sourceIsFresh = sourceFreshAt(
-      this.freshnessHistory,
-      state.source,
-      at,
-    );
+    const sourceIsFresh = this.sourceIsFreshAt(state.source, at);
     const stale = stateStale(
       state,
       at,
@@ -1405,11 +1445,7 @@ export class MarketTickStore implements TickHistorySource {
       if (sourceAllowlist !== undefined && !sourceAllowlist.includes(source)) {
         continue;
       }
-      const freshAtBoundary = sourceFreshAt(
-        this.freshnessHistory,
-        source,
-        boundaryTime,
-      );
+      const freshAtBoundary = this.sourceIsFreshAt(source, boundaryTime);
       const outcomes = sourceStates.map((state) =>
         outcomeFromState(
           state,
@@ -1524,10 +1560,21 @@ export class MarketTickStore implements TickHistorySource {
   }
 
   private async writeTick(key: string, tick: MarketTick): Promise<void> {
-    await this.storage.append(MARKET_TICKS_STORAGE_STREAM, {
+    const write = this.storage.append(MARKET_TICKS_STORAGE_STREAM, {
       version: 1,
       tick,
     } satisfies PersistedTick);
+    if (this.historyRewritesPending > 0) {
+      // Storage runs this append after the rewrite. Waiting for it here would
+      // hold every live price until a large rewrite finishes, so track it on
+      // the persist queue instead; idle() and close() still wait for it.
+      const saved = write.catch((error: unknown) => {
+        console.warn(`[tickStore] price not saved: ${String(error)}`);
+      });
+      this.historyPersistQueue = this.historyPersistQueue.then(() => saved);
+    } else {
+      await write;
+    }
     this.lastPersistedAt.set(key, this.clock.now());
     this.pendingPersist.delete(key);
     const handle = this.persistTimers.get(key);
@@ -1600,9 +1647,13 @@ export class MarketTickStore implements TickHistorySource {
    * best-effort — an in-memory prune has already taken effect regardless.
    */
   private schedulePersistHistory(): void {
+    this.historyRewritesPending += 1;
     this.historyPersistQueue = this.historyPersistQueue
       .catch(() => undefined)
       .then(() => this.persistHistory())
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        this.historyRewritesPending -= 1;
+      });
   }
 }
