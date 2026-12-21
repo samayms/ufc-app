@@ -1,4 +1,5 @@
 import rawFixture from "../fixtures/espn.json" with { type: "json" };
+import { withEspnHostFallback } from "./espnFetch.ts";
 import type {
   Bout,
   BoutResult,
@@ -845,11 +846,13 @@ async function fetchJsonWithLimits(
  */
 export function createLiveEspnLifecycleFetcher(
   config: SourceConfig,
-  fetchImpl: typeof fetch = fetch,
+  baseFetch: typeof fetch = fetch,
 ): EspnLifecycleFetcher {
   if (config.mode !== "live") {
     throw new Error("ESPN live lifecycle fetcher requires DATA_MODE=live");
   }
+
+  const fetchImpl = withEspnHostFallback(baseFetch);
 
   return {
     async fetchLifecycle(eventExternalId) {

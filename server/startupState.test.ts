@@ -48,7 +48,7 @@ describe("loadStateOrSaved", () => {
 describe("startApp while ESPN refuses the server", () => {
   it.each([
     ["serves the saved card while the refusal lasts", Infinity],
-    ["replaces the saved card once ESPN answers", 1],
+    ["replaces the saved card once ESPN answers", 2],
   ])("%s", async (_name, refusals) => {
     const directory = await mkdtemp(join(tmpdir(), "ufc-refused-"));
     try {
@@ -91,7 +91,7 @@ describe("startApp while ESPN refuses the server", () => {
         const base = log.mock.calls.flat().join(" ").match(/http:\/\/127\.0\.0\.1:\d+/g)?.at(-1);
         expect((await realFetch(`${base}/api/health`)).status).toBe(200);
         const bootstrap = await (await realFetch(`${base}/api/bootstrap`)).json() as { state: { event: { id: string } } };
-        if (refusals === 1) {
+        if (refusals === 2) {
           expect(bootstrap.state.event.id).toBe("600059185");
           expect(await storage.read(EVENT_ROTATION_STORAGE_STREAM)).toEqual([
             expect.objectContaining({ eventId: bootstrap.state.event.id }),

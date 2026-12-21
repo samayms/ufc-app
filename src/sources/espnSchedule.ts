@@ -13,6 +13,7 @@
 
 import type { BoutResult, BoutStatus, FinishMethod, PastBout } from "../schema.ts";
 import { officialUfcRanking } from "../lib/ufcRankings.ts";
+import { withEspnHostFallback } from "./espnFetch.ts";
 
 /** Recognized fight-card sections, in display order. */
 export type ScheduledSegment = "main-card" | "prelims" | "early-prelims";
@@ -1107,8 +1108,9 @@ export function createEspnScheduleSource(options?: {
   // Browsers require `fetch` to be invoked with `window` as its receiver, and
   // calling it through a stored reference drops that binding ("Illegal
   // invocation"). Wrap the default so the receiver survives.
-  const fetchImpl: typeof fetch =
-    options?.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  const fetchImpl = withEspnHostFallback(
+    options?.fetchImpl ?? ((input, init) => globalThis.fetch(input, init)),
+  );
   const now = options?.now ?? (() => new Date());
   const ttlMs = options?.ttlMs ?? DEFAULT_TTL_MS;
 
