@@ -9,6 +9,7 @@ import type {
 } from "../store/collectorClient.ts";
 import type { RoundSelection } from "./RoundSelector.tsx";
 import { RoundOdds } from "./RoundOdds.tsx";
+import { stripJudgeScores } from "../sources/roundSummary.ts";
 
 const STAT_ROWS: {
   key: keyof RoundStats;
@@ -55,15 +56,17 @@ function statTotal(
   return found ? total : null;
 }
 
-function preferredSummary(view: BoutView, round: number) {
-  const ordered = [
+/** Summaries saved before scores were stripped at the source still need it. */
+function preferredSummary(view: BoutView, round: number): string | undefined {
+  for (const update of [
     ...(view.rounds.sherdog ?? []),
     ...(view.rounds.espn ?? []),
-  ];
-  const candidates = ordered.filter(
-    (update) => update.round === round && update.summary,
-  );
-  return candidates.sort((a, b) => b.round - a.round)[0];
+  ]) {
+    if (update.round !== round || !update.summary) continue;
+    const summary = stripJudgeScores(update.summary);
+    if (summary) return summary;
+  }
+  return undefined;
 }
 
 /**
@@ -83,7 +86,7 @@ function totalSummaryText(view: BoutView): string | undefined {
   }
   const parts = [...rounds]
     .sort((left, right) => left - right)
-    .map((round) => preferredSummary(view, round)?.summary)
+    .map((round) => preferredSummary(view, round))
     .filter((text): text is string => text != null);
   return parts.length > 0 ? parts.join(" ") : undefined;
 }
@@ -120,7 +123,7 @@ export function FightSummary({
     ? isFinal
       ? totalSummaryText(view)
       : undefined
-    : preferredSummary(view, selection as number)?.summary;
+    : preferredSummary(view, selection as number);
   // Canceled/postponed/upcoming get an explanatory placeholder — those are
   // legitimate states where "there's no narrative" is expected and worth
   // saying. Once a round is actually live or finished, no summary text means

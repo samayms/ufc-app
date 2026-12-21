@@ -263,6 +263,32 @@ describe("dashboard state surfaces", () => {
     expect(html).not.toContain("No narrative source has published this round yet.");
   });
 
+  it("never shows a judge's score from a summary saved before scores were stripped", async () => {
+    const state = await assembleDashboard();
+    const view = state.boutViews["bout-main"]!;
+    const saved = (round: number, summary: string) => ({
+      boutId: view.bout.id,
+      round,
+      summary,
+      provenance: { source: "sherdog" as const, fetchedAt: "2026-07-28T00:00:00Z", synthetic: true },
+    });
+    const withScores: BoutView = {
+      ...view,
+      bout: { ...view.bout, status: "final" },
+      rounds: {
+        sherdog: [
+          saved(1, "Reyes jabs well, 10-9 on all cards."),
+          saved(2, "Volkov lands late. It is 19-19 overall."),
+        ],
+      },
+    };
+
+    const roundOne = renderToStaticMarkup(<FightSummary view={withScores} selection={1} />);
+    const total = renderToStaticMarkup(<FightSummary view={withScores} selection="total" />);
+    expect(roundOne).toContain("<p>Reyes jabs well.</p>");
+    expect(total).toContain("<p>Reyes jabs well. Volkov lands late.</p>");
+  });
+
   it("shows a full-fight TOTAL summary combining every round, only once the fight is over", () => {
     const threeRoundBout = {
       bout: {
