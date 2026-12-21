@@ -75,10 +75,10 @@ Configuration is supplied through server environment variables:
 | `ROUND_SUMMARY_ENABLED` | `true` |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
 
-Staleness settings use `STALE_LIFECYCLE_MS`, `STALE_STATS_MS`,
-`STALE_MARKETS_MS`, and `STALE_COMMENTARY_MS`. Polling settings use
-`POLL_ESPN_MS`, `POLL_ODDS_API_IO_MS`,
-`POLL_THE_ODDS_API_MS`, `POLL_KALSHI_MS`, and `POLL_POLYMARKET_MS`.
+Staleness settings use `STALE_LIFECYCLE_MS`, `STALE_MARKETS_MS`, and
+`STALE_COMMENTARY_MS`. Polling settings use `POLL_ESPN_MS`,
+`POLL_ODDS_API_IO_MS`, `POLL_THE_ODDS_API_MS`, `POLL_KALSHI_MS`, and
+`POLL_POLYMARKET_MS`.
 
 The resident collector owns the pre-event market schedule for Kalshi,
 Polymarket, Odds-API.io, and The Odds API: twice daily on non-event days and

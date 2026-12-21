@@ -52,7 +52,6 @@ import {
 } from "./eventBus.ts";
 import {
   SourceHealthRegistry,
-  SOURCE_HEALTH_STORAGE_STREAM,
   type HealthAlert,
   type MetricsSnapshot,
   type SourceHealth,
@@ -167,11 +166,11 @@ import {
   listArchivedEvents,
   loadArchivedEventSnapshot,
 } from "./archivedEvents.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export const COLLECTOR_STATE_STREAM = "collector-state";
 /** Bound duplicate snapshots without rewriting the stream on every update. */
 const COLLECTOR_STATE_COMPACTION_INTERVAL = 100;
-export const COLLECTOR_HEALTH_STREAM = SOURCE_HEALTH_STORAGE_STREAM;
 export type {
   SourceHealth,
   SourceHealthStatus,
@@ -385,10 +384,6 @@ export function applyLifecycleObservationToDashboard(
   const viewChanged =
     viewBout === undefined || viewBout === eventBout ? false : update(viewBout);
   return eventChanged || viewChanged;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isDashboardState(value: unknown): value is DashboardState {

@@ -66,14 +66,4 @@ export function closeDb(): void {
   sharedDb = undefined;
 }
 
-/**
- * Test/tooling escape hatch: point the singleton at a specific connection
- * (e.g. an in-memory database) instead of lazily opening `resolveDbPath()`.
- */
-export function setDbForTesting(connection: Database.Database): AppDatabase {
-  sharedConnection = connection;
-  sharedDb = drizzle(connection, { schema });
-  return sharedDb;
-}
-
 export { schema };

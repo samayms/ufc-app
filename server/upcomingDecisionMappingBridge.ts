@@ -7,10 +7,7 @@ import {
   type PersistedUpcomingDecisionMapping,
 } from "./upcomingOddsStore.ts";
 import type { Storage } from "./storage.ts";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+import { isRecord } from "../src/lib/isRecord.ts";
 
 function valid(value: unknown): value is PersistedUpcomingDecisionMapping {
   return isRecord(value) && value.version === 1 &&

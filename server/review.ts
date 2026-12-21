@@ -6,6 +6,7 @@ import {
 import type { Metrics } from "./health.ts";
 import { NOOP_METRICS } from "./health.ts";
 import { readStorageRecords, type Storage } from "./storage.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export const PARSER_ERROR_STORAGE_STREAM = "parser-errors";
 
@@ -42,10 +43,6 @@ export interface ReviewRegistryOptions {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isTimestamp(value: unknown): value is string {

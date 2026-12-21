@@ -27,6 +27,7 @@ import {
 } from "./sherdogFeed.ts";
 import type { RoundJobClock, RoundJobTimer } from "./roundJobs.ts";
 import type { Storage } from "./storage.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export const SHERDOG_EVENT_DISCOVERY_STORAGE_STREAM =
   "sherdog-event-discovery";
@@ -80,10 +81,6 @@ export interface SherdogEventDiscoveryController {
   start(): void;
   close(): Promise<void>;
   idle(): Promise<void>;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isPersistedState(

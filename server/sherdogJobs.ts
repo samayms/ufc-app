@@ -29,6 +29,7 @@ import type { SherdogScorerProfileStore } from "./sherdogScorerProfiles.ts";
 import type { Storage } from "./storage.ts";
 import { NOOP_METRICS, type Metrics } from "./health.ts";
 import type { ParserErrorSink } from "./review.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export const SHERDOG_FINAL_JOB_TYPE = "sherdog_final";
 export const SHERDOG_BASELINE_JOB_TYPE = "sherdog_baseline";
@@ -137,10 +138,6 @@ interface FixturePayload {
 }
 
 const fixture = sherdogFixtureJson as FixturePayload;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function isObservation(value: unknown): value is SherdogRoundObservation {
   return (

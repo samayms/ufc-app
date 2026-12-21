@@ -22,6 +22,7 @@ import type {
   MarketSource,
   MarketTick,
 } from "../sources/contract.ts";
+import { isRecord } from "../lib/isRecord.ts";
 export const DEFAULT_COLLECTOR_PORT = 8600;
 
 export type CollectorConnectionState =
@@ -221,10 +222,6 @@ export interface CollectorClientOptions {
   /** Injectable so tests can simulate `pageshow` without a real DOM.
    * Defaults to the global `window` when one exists. */
   pageshowTarget?: PageshowTargetLike;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isTimestamp(value: unknown): value is string {

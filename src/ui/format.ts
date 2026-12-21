@@ -20,10 +20,6 @@ export function fmtPct(p: number): string {
 }
 
 /** Magnitude of an implied-probability delta, in percentage points. Direction is rendered separately (arrow, color) — this is never signed. */
-export function fmtMove(deltaProbability: number): string {
-  return `${(Math.abs(deltaProbability) * 100).toFixed(1)}pp`;
-}
-
 export function fmtNative(price: NativePrice): string {
   switch (price.kind) {
     case "kalshi-cents":
@@ -49,16 +45,6 @@ export function fmtEventDate(iso: string): string {
     month: "short",
     day: "numeric",
   });
-}
-
-export function fmtEventDateTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return `${d.toLocaleDateString([], {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  })}, ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 const METHOD_LABEL: Record<FinishMethod, string> = {

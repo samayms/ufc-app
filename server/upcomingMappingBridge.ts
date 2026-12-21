@@ -16,6 +16,7 @@ import {
   type PersistedUpcomingMapping,
 } from "./upcomingOddsStore.ts";
 import type { Storage } from "./storage.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export interface UpcomingMappingImportSummary {
   imported: number;
@@ -29,10 +30,6 @@ const PROVIDER_SOURCES: ReadonlySet<string> = new Set([
   "odds-api-io",
   "odds-api",
 ]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function isPersistedUpcomingMapping(
   value: unknown,

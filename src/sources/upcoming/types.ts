@@ -21,13 +21,6 @@ export type UpcomingProviderId =
   | "odds-api-io"
   | "odds-api";
 
-export const UPCOMING_PROVIDER_IDS: readonly UpcomingProviderId[] = [
-  "kalshi",
-  "polymarket",
-  "odds-api-io",
-  "odds-api",
-];
-
 export const UPCOMING_PROVIDER_LABEL: Record<UpcomingProviderId, string> = {
   kalshi: "Kalshi",
   polymarket: "Polymarket",

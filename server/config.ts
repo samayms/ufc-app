@@ -18,7 +18,6 @@ export interface CollectorConfig {
   persistencePath: string;
   staleAfterMs: {
     lifecycle: number;
-    stats: number;
     markets: number;
     commentary: number;
   };
@@ -259,7 +258,6 @@ export function loadConfig(
       env.PERSISTENCE_PATH?.trim() || DEFAULT_DATA_DIRECTORY,
     staleAfterMs: {
       lifecycle: parsePositiveInteger(env, "STALE_LIFECYCLE_MS", 30_000),
-      stats: parsePositiveInteger(env, "STALE_STATS_MS", 90_000),
       markets: parsePositiveInteger(env, "STALE_MARKETS_MS", 30_000),
       commentary: parsePositiveInteger(
         env,

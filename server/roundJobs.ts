@@ -1,5 +1,6 @@
 import type { Storage } from "./storage.ts";
 import { NOOP_METRICS, type Metrics } from "./health.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export const DEFAULT_ROUND_JOBS_STORAGE_STREAM = "round-jobs";
 export const DEFAULT_ROUND_JOB_DEAD_LETTER_STREAM =
@@ -67,10 +68,6 @@ export interface ScheduleRoundJob {
 
 export class TerminalRoundJobError extends Error {
   override readonly name = "TerminalRoundJobError";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isRetryPolicy(value: unknown): value is RoundJobRetryPolicy {

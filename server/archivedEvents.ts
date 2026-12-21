@@ -28,6 +28,7 @@ import type {
   SourceId,
   WeightClass,
 } from "../src/schema.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export interface ArchivedEventSummary {
   id: string;
@@ -42,10 +43,6 @@ export interface ArchivedEventSnapshot extends DashboardState {
 }
 
 const COLLECTOR_STATE_STREAM = "collector-state";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function persistedDashboardState(value: unknown): DashboardState | undefined {
   if (!isRecord(value) || value.version !== 1 || !isRecord(value.state)) {

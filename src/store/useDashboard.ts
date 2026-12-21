@@ -164,11 +164,10 @@ function applyLiveDemo(state: DashboardState): DashboardState {
   };
 }
 
-// The only sources that back "completed-round data" (the thing the stale
-// notice claims to be substituting a cached copy of) is ESPN. Market sources (kalshi/polymarket/odds-api-io/the-odds-api) and
-// commentary sources (sherdog/x) idle normally — a quiet betting market or a
-// commentary lull between rounds is not a round-data outage, so their
-// freshness must not flip this flag.
+// ESPN is the only source backing "completed-round data" (what the stale
+// notice claims to be showing a cached copy of). Market sources and commentary
+// sources idle normally: a quiet betting market or a commentary lull between
+// rounds is not a round-data outage, so they must not flip this flag.
 const ROUND_DATA_HEALTH_SOURCES = ["espn"] as const;
 
 export function collectorSnapshotIsStale(

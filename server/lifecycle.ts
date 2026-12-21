@@ -3,6 +3,7 @@ import type { EspnCumulativeStats } from "../src/sources/espn.ts";
 import type { BoutResult } from "../src/schema.ts";
 import { NOOP_METRICS, type Metrics } from "./health.ts";
 import { readStorageRecords, type Storage } from "./storage.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export type LifecycleSource = "espn";
 
@@ -50,7 +51,6 @@ const FIGHT_LIFECYCLE_COMPACTION_INTERVAL = 100;
  * subsequently arrives for that same live period, the provisional boundary
  * is superseded and can be emitted again if ESPN returns to zero.
  */
-export const ROUND_LENGTH_SECONDS = 300;
 
 interface SourceCursor {
   receivedAt: string;
@@ -431,10 +431,6 @@ function transition(
     events,
     ...(supersession === undefined ? {} : { supersession }),
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isLifecycleState(value: unknown): value is FightLifecycleState {

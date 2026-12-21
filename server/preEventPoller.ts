@@ -14,6 +14,7 @@ import { NOOP_METRICS, type Metrics } from "./health.ts";
 import type { FightLifecycleState } from "./lifecycle.ts";
 import type { Storage } from "./storage.ts";
 import { readUpcomingOddsDocument } from "./upcomingOddsStore.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export const PRE_EVENT_INTERVAL_NON_EVENT_DAY_MS = 12 * 60 * 60 * 1_000;
 export const PRE_EVENT_INTERVAL_EVENT_DAY_MS = 60 * 60 * 1_000;
@@ -49,10 +50,6 @@ export interface PreEventPollFailureRecord {
   retryAt: number;
   reason: "retryable" | "terminal";
 }
-
-export type PreEventPollRecord =
-  | PreEventPollSuccessRecord
-  | PreEventPollFailureRecord;
 
 export interface PreEventPollerOptions {
   storage: Storage;
@@ -180,10 +177,6 @@ export function nextPreEventPollAt(input: {
       eventStartTimes: input.eventStartTimes,
     })
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function parseCompletedAt(value: unknown): number | undefined {

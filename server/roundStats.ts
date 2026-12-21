@@ -24,6 +24,7 @@ import {
   type EspnCumulativeSnapshot,
   type EspnDerivedRoundStats,
 } from "./espnRoundStats.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 /** No longer written; kept so server/retention.ts can still prune old data. */
 export const ROUND_STATS_STORAGE_STREAM = "round-stats";
@@ -72,10 +73,6 @@ type RoundBoundaryEvent = Extract<
   CollectorEvent,
   { type: "PROVISIONAL_ROUND_ENDED" | "ROUND_ENDED" }
 >;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 const ESPN_STAT_KEYS = [
   "significantStrikesLanded",

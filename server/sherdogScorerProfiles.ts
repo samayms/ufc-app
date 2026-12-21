@@ -10,6 +10,7 @@ import {
   permissionAllowsSherdogRead,
 } from "./sherdogFeed.ts";
 import type { Storage } from "./storage.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 /**
  * Resolves and caches, per named Sherdog round-scorer, their author-page
@@ -378,10 +379,6 @@ function authorSlugFromUrl(authorPageUrl: string): string | undefined {
 interface PersistedSherdogScorerProfile {
   version: 1;
   value: SherdogScorerProfile;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isProfile(value: unknown): value is SherdogScorerProfile {

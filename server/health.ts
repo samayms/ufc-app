@@ -1,4 +1,5 @@
 import type { Storage } from "./storage.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export const SOURCE_HEALTH_STORAGE_STREAM = "source-health";
 export const SOURCE_METRICS_STORAGE_STREAM = "source-metrics";
@@ -138,10 +139,6 @@ interface PersistedSourceMetrics {
 interface PersistedHealthAlert {
   version: 1;
   alert: HealthAlert;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function validTimestamp(value: unknown): value is string {

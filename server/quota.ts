@@ -1,5 +1,6 @@
 import type { Storage } from "./storage.ts";
 import { NOOP_METRICS, type Metrics } from "./health.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export const DEFAULT_QUOTA_STORAGE_STREAM = "quota-acquisitions";
 export const DEFAULT_INTERVAL_QUOTA_STORAGE_STREAM =
@@ -69,10 +70,6 @@ export const WINDOW_MS: Readonly<Record<QuotaWindow, number>> = {
   hour: 60 * 60_000,
   day: 24 * 60 * 60_000,
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function isPersistedAcquisition(
   value: unknown,

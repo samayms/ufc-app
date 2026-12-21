@@ -11,6 +11,7 @@ import {
   normalizeFighterName,
   roundConfidence,
 } from "../src/lib/boutMatch.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export { normalizeFighterName };
 
@@ -102,10 +103,6 @@ const SOURCE_IDS: ReadonlySet<string> = new Set([
   "x-embed",
   "fixture",
 ]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function isSourceId(value: unknown): value is SourceId {
   return typeof value === "string" && SOURCE_IDS.has(value);

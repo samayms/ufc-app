@@ -3,6 +3,7 @@ import type {
   ServerResponse,
 } from "node:http";
 import { readStorageRecords, type Storage } from "./storage.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export const DEFAULT_SSE_PATH = "/api/events";
 export const DEFAULT_SSE_STORAGE_STREAM = "sse-events";
@@ -49,10 +50,6 @@ export interface SsePushOptions {
 
 const SENSITIVE_KEY =
   /^(?:authorization|auth(?:entication)?(?:[-_]?(?:details?|headers?))?|credentials?|api[-_]?keys?|bearer(?:[-_]?token)?|tokens?|private[-_]?keys?|signatures?)$/i;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function sanitizeString(value: string, secrets: readonly string[]): string {
   let sanitized = value;

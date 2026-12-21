@@ -15,6 +15,7 @@ import type {
 import type { ProvisionalRoundSupersession } from "./lifecycle.ts";
 import { NOOP_METRICS, type Metrics } from "./health.ts";
 import { readStorageRecords, type Storage } from "./storage.ts";
+import { isRecord } from "../src/lib/isRecord.ts";
 
 export type {
   MarketBoundaryType,
@@ -164,10 +165,6 @@ const DEFAULT_TICK_STORE_TIMER: TickStoreTimer = {
   clearTimeout: (handle) =>
     clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function timestamp(value: string, field: string): number {
   const parsed = Date.parse(value);
