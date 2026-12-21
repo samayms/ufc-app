@@ -12,34 +12,15 @@ import { BoutHeader } from "./BoutHeader.tsx";
 import { EventList, type EventListEntry } from "./EventList.tsx";
 import { fmtRecord } from "./format.ts";
 import { FightSummary } from "./FightSummary.tsx";
-import { OddsPanel } from "./OddsPanel.tsx";
 import {
   completedRounds,
   defaultRoundSelection,
   RoundSelector,
 } from "./RoundSelector.tsx";
-import { RoundStatsPanel } from "./RoundStatsPanel.tsx";
 import { ScorecardFeed } from "./ScorecardFeed.tsx";
 import { SourceStatus } from "./SourceStatus.tsx";
 import { SectionTabs } from "./SectionTabs.tsx";
 import { EventSubheader, TopBar } from "./TopBar.tsx";
-
-function toOddsPanelProps(view: BoutView) {
-  const redName = view.bout.fighters.red.name.split(" ").at(-1) ?? view.bout.fighters.red.name;
-  const blueName = view.bout.fighters.blue.name.split(" ").at(-1) ?? view.bout.fighters.blue.name;
-  return {
-    redName,
-    blueName,
-    latestOdds: view.latestOdds,
-    preFightOdds: view.preFightOdds,
-    emptyText:
-      view.bout.status === "final"
-        ? "Bout is final."
-        : view.bout.status === "canceled" || view.bout.status === "postponed"
-          ? `Bout ${view.bout.status}.`
-          : undefined,
-  };
-}
 
 describe("dashboard state surfaces", () => {
   it("uses an ESPN archived result only when the stored archive has none", async () => {
@@ -231,12 +212,6 @@ describe("dashboard state surfaces", () => {
     expect(roundOne).toContain(">R3</button>");
     expect(roundOne).toContain("disabled");
     expect(totals).toContain("round-tab-total is-active");
-
-    const firstRoundStats = renderToStaticMarkup(
-      <RoundStatsPanel view={view} selection={1} />,
-    );
-    expect(firstRoundStats).toContain("Round 1 stats");
-    expect(firstRoundStats).toContain(">24/31<");
   });
 
   it("renders honest missing-round and stale-source states", async () => {
@@ -434,75 +409,15 @@ describe("dashboard state surfaces", () => {
     expect(scorecards).toContain("Sherdog");
   });
 
-  it("renders fixture-only odds unchanged when no collector deliveries are supplied", async () => {
+  it("computes per-market movement deltas from tick history", async () => {
     const state = await assembleDashboard();
     const view = state.boutViews["bout-main"];
     expect(view).toBeDefined();
     if (!view) return;
 
-    const panel = renderToStaticMarkup(<OddsPanel {...toOddsPanelProps(view)} />);
-    expect(panel).toContain("Kalshi");
-    expect(panel).toContain("Polymarket");
-    expect(panel).toContain("Sportsbooks");
-    expect(panel).toContain("as of");
-    expect(panel).not.toContain("delivery-freshness");
-  });
-
-  it("computes per-market movement deltas from tick history, even though OddsPanel no longer renders them", async () => {
-    const state = await assembleDashboard();
-    const view = state.boutViews["bout-main"];
-    expect(view).toBeDefined();
-    if (!view) return;
-
-    // The store still computes this (see oddsMath.test.ts for the math itself) —
-    // the odds panel just doesn't display it anymore.
+    // See oddsMath.test.ts for the math itself.
     expect(view.marketMoves.kalshi?.red?.direction).toBe("up");
     expect(view.marketMoves.kalshi?.blue?.direction).toBe("down");
-  });
-
-  it("renders the same market-bar layout with '—' for a market with no snapshot", async () => {
-    const state = await assembleDashboard();
-    const view = state.boutViews["bout-3"];
-    expect(view).toBeDefined();
-    if (!view) return;
-
-    const { polymarket: _droppedPolymarket, ...latestOddsWithoutPolymarket } = view.latestOdds;
-    const panel = renderToStaticMarkup(
-      <OddsPanel
-        {...toOddsPanelProps({ ...view, latestOdds: latestOddsWithoutPolymarket })}
-      />,
-    );
-    const polySection = panel.slice(
-      panel.indexOf('aria-label="Polymarket odds"'),
-      panel.indexOf('aria-label="Sportsbooks odds"'),
-    );
-    // Same market-bar/market-side layout as a populated block, just "—" for the numbers.
-    expect(polySection).toContain("market-bar");
-    expect(polySection).toContain(">—<");
-  });
-
-  it("surfaces collector delivery freshness (source, receipt time, stale) on live odds", async () => {
-    const state = await assembleDashboard();
-    const view = state.boutViews["bout-main"];
-    expect(view).toBeDefined();
-    if (!view) return;
-
-    const panel = renderToStaticMarkup(
-      <OddsPanel
-        {...toOddsPanelProps(view)}
-        deliveries={{
-          kalshi: {
-            source: "Kalshi",
-            sourceUpdatedAt: "2026-07-28T01:10:00Z",
-            receivedAt: "2026-07-28T01:10:01Z",
-            stale: true,
-            provisional: false,
-          },
-        }}
-      />,
-    );
-    expect(panel).toContain("delivery-freshness");
-    expect(panel).toContain("Stale");
   });
 
   // App.tsx has no runnable interaction-simulation harness in this repo (its

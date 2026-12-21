@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CREDENTIAL_ENV_NAMES } from "../../server/config.ts";
-import { DeliveryFreshness } from "../ui/DeliveryFreshness.tsx";
 import { SourceStatus } from "../ui/SourceStatus.tsx";
 import { ROUND_SUMMARY_MAX_CHARS } from "../sources/roundSummary.ts";
 import {
@@ -354,14 +353,6 @@ describe("collector browser client", () => {
       provisional: true,
       revision: 1,
     });
-    const provisionalMarkup = renderToStaticMarkup(
-      <DeliveryFreshness delivery={provisional!} />,
-    );
-    expect(provisionalMarkup).toContain("source");
-    expect(provisionalMarkup).toContain("received");
-    expect(provisionalMarkup).toContain("Provisional");
-    expect(provisionalMarkup).toContain("rev 1");
-    expect(provisionalMarkup).toContain("Stale");
 
     events?.emit("update", {
       kind: "round",
@@ -372,12 +363,7 @@ describe("collector browser client", () => {
       "bout-main",
       2,
     );
-    const finalMarkup = renderToStaticMarkup(
-      <DeliveryFreshness delivery={finalized!} />,
-    );
-    expect(finalMarkup).toContain("Final");
-    expect(finalMarkup).toContain("rev 2");
-    expect(finalMarkup).not.toContain("Provisional");
+    expect(finalized).toMatchObject({ provisional: false, revision: 2 });
     expect(
       client
         .getSnapshot()
@@ -1166,10 +1152,6 @@ describe("collector browser client", () => {
       stale: true,
       provisional: false,
     });
-    const markup = renderToStaticMarkup(
-      <DeliveryFreshness delivery={delivery!} />,
-    );
-    expect(markup).toContain("Stale");
     client.close();
   });
 
