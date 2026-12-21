@@ -291,8 +291,27 @@ export async function loadArchivedEventSnapshot(
     databaseState.event.bouts.map((bout) => [bout.id, bout]),
   );
   const sourceState = persistedState ?? databaseState;
+  // A snapshot from before the fight can name an opponent who later dropped
+  // out, or have the corners the other way round. The saved result and rounds
+  // belong to SQLite's fighters, so use those instead of mixing the two.
+  const outdatedBoutIds = new Set(
+    sourceState.event.bouts.filter((bout) => {
+      const saved = databaseBouts.get(bout.id);
+      return bout.result === undefined && saved?.result !== undefined &&
+        (saved.fighters.red.id !== bout.fighters.red.id ||
+          saved.fighters.blue.id !== bout.fighters.blue.id);
+    }).map((bout) => bout.id),
+  );
   const archivedBouts = sourceState.event.bouts.map((bout) => {
     const databaseBout = databaseBouts.get(bout.id);
+    if (databaseBout !== undefined && outdatedBoutIds.has(bout.id)) {
+      return {
+        ...bout,
+        ...databaseBout,
+        segment: bout.segment,
+        titleFight: bout.titleFight,
+      };
+    }
     return {
       ...bout,
       status: terminalArchiveStatus(databaseBout?.status ?? bout.status),
@@ -308,7 +327,9 @@ export async function loadArchivedEventSnapshot(
   const archivedBoutIds = new Set(archivedBouts.map((bout) => bout.id));
   const boutViews: DashboardState["boutViews"] = {};
   for (const bout of archivedBouts) {
-    const persistedView = sourceState.boutViews[bout.id];
+    const persistedView = outdatedBoutIds.has(bout.id)
+      ? undefined
+      : sourceState.boutViews[bout.id];
     const databaseView = databaseState.boutViews[bout.id];
     const view = persistedView ?? databaseView;
     if (view === undefined) continue;

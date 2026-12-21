@@ -9,8 +9,8 @@ import { and, eq } from "drizzle-orm";
 
 import type { AppDatabase } from "./db/client.ts";
 import { bouts, boutParticipants, commentary, events, externalRefs, roundStats } from "./db/schema.ts";
-import { EventArchivedError, assertEventNotArchived } from "./eventArchiveGuard.ts";
-import { ensurePersonExists, recordFighterSnapshot } from "./fighterSnapshots.ts";
+import { EventArchivedError, checkEventNotArchived } from "./eventArchiveGuard.ts";
+import { writeFighterSnapshot, writePerson } from "./fighterSnapshots.ts";
 import type { Corner, DashboardState } from "../src/schema.ts";
 
 function upsertEvent(db: AppDatabase, state: DashboardState, now: () => Date): void {
@@ -69,13 +69,13 @@ function upsertBout(db: AppDatabase, eventId: string, bout: DashboardState["even
   }
 }
 
-async function upsertParticipants(
+function upsertParticipants(
   db: AppDatabase,
   bout: DashboardState["event"]["bouts"][number],
-): Promise<void> {
+): void {
   for (const corner of ["red", "blue"] as Corner[]) {
     const fighter = bout.fighters[corner];
-    await ensurePersonExists(db, fighter);
+    writePerson(db, fighter);
     const existing = db
       .select({ id: boutParticipants.id })
       .from(boutParticipants)
@@ -139,7 +139,7 @@ export async function persistDashboardState(
   now: () => Date = () => new Date(),
 ): Promise<void> {
   try {
-    await assertEventNotArchived(db, state.event.id);
+    writeDashboardState(db, state, now);
   } catch (error) {
     if (error instanceof EventArchivedError) {
       console.warn(`[eventPersistence] skipping archived event ${state.event.id}`);
@@ -147,6 +147,15 @@ export async function persistDashboardState(
     }
     throw error;
   }
+}
+
+/** Synchronous form, for use inside a transaction. Throws when archived. */
+export function writeDashboardState(
+  db: AppDatabase,
+  state: DashboardState,
+  now: () => Date = () => new Date(),
+): void {
+  checkEventNotArchived(db, state.event.id);
 
   upsertEvent(db, state, now);
   persistExternalRefs(db, "event", state.event.id, state.event.externalRefs);
@@ -154,9 +163,9 @@ export async function persistDashboardState(
   for (const bout of state.event.bouts) {
     upsertBout(db, state.event.id, bout, now);
     persistExternalRefs(db, "bout", bout.id, bout.externalRefs);
-    await upsertParticipants(db, bout);
+    upsertParticipants(db, bout);
     for (const corner of ["red", "blue"] as Corner[]) {
-      await recordFighterSnapshot(db, {
+      writeFighterSnapshot(db, {
         eventId: state.event.id,
         boutId: bout.id,
         corner,

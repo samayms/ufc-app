@@ -164,6 +164,20 @@ fixed independently in `loadLiveEventState`, `syncUpcoming.ts`, and finally
 here) — the fix in all three places is the same: filter out `status ===
 "completed"` before taking the first candidate.
 
+### Past events (`server/pastEventWorker.ts`, `server/pastRounds.ts`)
+
+In live mode a background worker runs two minutes after startup and then
+every six hours. It archives finished ESPN cards the app never watched, then fills in
+round-by-round stats from [Fight Canon DB](https://github.com/Jadevit/fight-canon-db)
+(MIT), because ESPN publishes only whole-fight totals once a fight is over. The
+database (about 190 MB) is downloaded to the volume only when a fight is missing
+rounds, and deleted afterwards. The worker stays idle from six hours before a
+card until 24 hours after it starts. `past-event-attempts.json` records what was
+tried, so a permanent gap is retried only a few times over 30 days.
+
+Those rows are saved in `round_stats` with source `fight-canon`, beside
+anything recorded live. The client prefers them (`src/lib/pastRounds.ts`).
+
 ## The upcoming-odds sync (`server/upcomingOdds.ts`, `server/scheduler.ts`)
 
 A one-shot script (`server/syncUpcoming.ts`, invoked by

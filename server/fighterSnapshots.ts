@@ -14,13 +14,18 @@ import { and, eq } from "drizzle-orm";
 
 import type { AppDatabase } from "./db/client.ts";
 import { fighters, people } from "./db/schema.ts";
-import { assertEventNotArchived } from "./eventArchiveGuard.ts";
+import { checkEventNotArchived } from "./eventArchiveGuard.ts";
 import type { Corner, Fighter } from "../src/schema.ts";
 
 export async function ensurePersonExists(
   db: AppDatabase,
   fighter: Fighter,
 ): Promise<void> {
+  writePerson(db, fighter);
+}
+
+/** Synchronous form, for use inside a transaction. */
+export function writePerson(db: AppDatabase, fighter: Fighter): void {
   const existing = db
     .select({ id: people.id })
     .from(people)
@@ -36,19 +41,29 @@ export async function ensurePersonExists(
   db.insert(people).values({ id: fighter.id, name: fighter.name }).run();
 }
 
+interface FighterSnapshotParams {
+  eventId: string;
+  boutId: string;
+  corner: Corner;
+  fighter: Fighter;
+  boutIsUpcoming: boolean;
+  now?: () => Date;
+}
+
 export async function recordFighterSnapshot(
   db: AppDatabase,
-  params: {
-    eventId: string;
-    boutId: string;
-    corner: Corner;
-    fighter: Fighter;
-    boutIsUpcoming: boolean;
-    now?: () => Date;
-  },
+  params: FighterSnapshotParams,
 ): Promise<void> {
+  writeFighterSnapshot(db, params);
+}
+
+/** Synchronous form, for use inside a transaction. */
+export function writeFighterSnapshot(
+  db: AppDatabase,
+  params: FighterSnapshotParams,
+): void {
   const now = params.now ?? (() => new Date());
-  await assertEventNotArchived(db, params.eventId);
+  checkEventNotArchived(db, params.eventId);
 
   const existing = db
     .select()
@@ -59,7 +74,7 @@ export async function recordFighterSnapshot(
     .get();
   if (existing?.lockedAt) return;
 
-  await ensurePersonExists(db, params.fighter);
+  writePerson(db, params.fighter);
 
   const values = {
     boutId: params.boutId,

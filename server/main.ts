@@ -28,6 +28,7 @@ import {
 } from "./eventRotationSupervisor.ts";
 import { materializeKalshiPrivateKey } from "./kalshiKeyMaterializer.ts";
 import { loadEspnEventState, loadLiveEventState } from "./liveEventState.ts";
+import { PastEventWorker } from "./pastEventWorker.ts";
 import { loadStateOrSaved } from "./startupState.ts";
 import { JsonlStorage } from "./storage.ts";
 import {
@@ -216,11 +217,22 @@ export async function startApp(): Promise<{
       : undefined;
   await rotation?.start();
 
+  const pastEvents = config.dataMode === "live"
+    ? new PastEventWorker({
+        db: getDb(),
+        scheduleSource,
+        directory: config.persistencePath,
+        currentEvent: () => collector.getBootstrap().state?.event,
+      })
+    : undefined;
+  pastEvents?.start();
+
   let stopped = false;
   const stop = async (): Promise<void> => {
     if (stopped) return;
     stopped = true;
     eventArchiver.stop();
+    await pastEvents?.stop();
     await streamJanitor.stop();
     await rotation?.close();
     await collector.close();

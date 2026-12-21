@@ -34,6 +34,7 @@ export type SourceId =
   | "odds-api-io"
   | "odds-api"
   | "x-embed"
+  | "fight-canon"
   | "fixture";
 
 /** A source's own identifier for an entity, kept for fetching and reconciliation. */

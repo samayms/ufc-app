@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { useDashboard } from "./store/useDashboard.ts";
 import type { CollectorUnifiedRound } from "./store/collectorClient.ts";
 import { BackButton } from "./ui/BackButton.tsx";
@@ -55,6 +55,7 @@ import {
   sameEvent,
   selectFightTabBoutId,
 } from "./lib/eventIdentity.ts";
+import { withCardDetails } from "./lib/pastRounds.ts";
 import { useEspnCard, useUpcomingEspnEvents } from "./store/useEspnSchedule.ts";
 import { useArchivedEvent, useArchivedEvents } from "./store/useArchivedEvents.ts";
 import { useUpcomingOdds } from "./store/useUpcomingOdds.ts";
@@ -271,7 +272,15 @@ export default function App() {
     archivedEvents.events.some((archived) => archived.id === scheduleSelection)
       ? scheduleSelection
       : null;
-  const archivedEvent = useArchivedEvent(archivedSelectionId);
+  const savedArchivedEvent = useArchivedEvent(archivedSelectionId);
+  const archivedEvent = useMemo(
+    () => ({
+      ...savedArchivedEvent,
+      data: savedArchivedEvent.data &&
+        withCardDetails(savedArchivedEvent.data, espnCard.card),
+    }),
+    [savedArchivedEvent, espnCard.card],
+  );
   const archivedEventAthletePhotos = useCurrentEventAthletePhotos(
     archivedEvent.data?.event,
   );

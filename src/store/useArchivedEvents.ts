@@ -12,6 +12,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { applyPastRounds } from "../lib/pastRounds.ts";
 import type { DashboardState } from "../schema.ts";
 import type { MarketSnapshot } from "../sources/contract.ts";
 import {
@@ -128,7 +129,7 @@ export async function fetchArchivedEvent(
     : [];
   const hydrated = applyPreFightMarketSnapshots(dashboard, marketSnapshots) ?? dashboard;
   return {
-    ...hydrated,
+    ...applyPastRounds(hydrated),
     unifiedRounds,
     marketSnapshots,
   };

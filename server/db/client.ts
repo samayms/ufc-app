@@ -44,6 +44,11 @@ export function openConnection(dbPath: string): Database.Database {
   return connection;
 }
 
+/** Opens another project's downloaded SQLite file for reading only. */
+export function openReadOnlyDatabase(path: string): Database.Database {
+  return new Database(path, { readonly: true, fileMustExist: true });
+}
+
 /** The process-wide singleton connection, created lazily on first use. */
 export function getRawDb(): Database.Database {
   if (!sharedConnection) {

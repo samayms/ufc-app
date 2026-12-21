@@ -24,6 +24,11 @@ export async function assertEventNotArchived(
   db: AppDatabase,
   eventId: string,
 ): Promise<void> {
+  checkEventNotArchived(db, eventId);
+}
+
+/** Synchronous form, for use inside a transaction. */
+export function checkEventNotArchived(db: AppDatabase, eventId: string): void {
   const row = db
     .select({ archivedAt: events.archivedAt })
     .from(events)
