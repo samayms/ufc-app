@@ -20,24 +20,30 @@ __pycache__/
 /.mypy_cache/
 /design-system/
 
-# Local AI-agent tooling and configuration
-/.agents/
-/.claude/
-/.codex/
+# AI-agent setup: share our own agents, hooks, settings and skills. Ignore
+# personal settings, worktrees and third-party skills (see skills-lock.json).
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/live-data-bug/
+/.claude/*
+!/.claude/agents/
+!/.claude/hooks/
+!/.claude/launch.json
+!/.claude/settings.json
+!/.claude/skills
+/.codex/*
+!/.codex/agents/
+!/.codex/skills
 /.impeccable/
-/CLAUDE.md
-/AGENTS.md
-/skills-lock.json
 
-# Local planning, research, notes, and implementation handoffs
-/DESIGN.md
+# Short-lived notes, plans and handoffs
 /PRODUCT.md
 /PROGRESS.md
 /*PLAN*.md
 /*HANDOFF*.md
 /*NOTES*.md
 /*RESEARCH*.md
-/*ARCHITECTURE*.md
 /*VALIDATION*.md
 /*RUNBOOK*.md
 /CLAUDE_*.md

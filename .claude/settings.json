@@ -1,0 +1,41 @@
+{
+  "includeCoAuthoredBy": false,
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "permissions": {
+    "ask": [
+      "Bash(git push *)",
+      "Bash(fly deploy *)",
+      "Bash(fly secrets *)",
+      "Bash(fly ssh *)",
+      "Bash(flyctl deploy *)",
+      "Bash(flyctl secrets *)",
+      "Bash(flyctl ssh *)",
+      "Bash(npm run start:live *)",
+      "Bash(npm run collector:live *)",
+      "Bash(npm run dev:live *)",
+      "Bash(npm run sync:upcoming:live *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./.env)",
+      "Edit(./.env.*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/typecheck-on-stop.sh",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}
