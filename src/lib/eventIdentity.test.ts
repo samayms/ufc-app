@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   hasEventCompleted,
   hasEventStarted,
+  isEventOver,
   isEventDay,
   nextUpcomingEventId,
   sameEvent,
@@ -136,5 +137,25 @@ describe("isEventDay", () => {
 
   it("is false for an unparsable date", () => {
     expect(isEventDay("not-a-date", Date.parse("2026-07-29T08:00:00Z"))).toBe(false);
+  });
+});
+
+describe("isEventOver", () => {
+  const startsAt = "2026-12-05T15:00:00.000Z";
+  const hoursAfter = (hours: number) => Date.parse(startsAt) + hours * 3_600_000;
+
+  it("stops treating an unresolved event as live 24 hours after it starts", () => {
+    expect(isEventOver(startsAt, false, hoursAfter(-1))).toBe(false);
+    expect(isEventOver(startsAt, false, hoursAfter(23.9))).toBe(false);
+    expect(isEventOver(startsAt, false, hoursAfter(24))).toBe(true);
+    expect(isEventOver(startsAt, false, Date.parse("2026-12-21T23:42:00Z"))).toBe(true);
+  });
+
+  it("is over as soon as the results are in", () => {
+    expect(isEventOver(startsAt, true, hoursAfter(6))).toBe(true);
+  });
+
+  it("does not guess when the start time is unreadable", () => {
+    expect(isEventOver("unknown", false, hoursAfter(48))).toBe(false);
   });
 });

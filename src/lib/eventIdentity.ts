@@ -50,6 +50,21 @@ export function hasEventStarted(
   return Number.isFinite(startsAtMs) && now >= startsAtMs;
 }
 
+const MAX_EVENT_DURATION_MS = 24 * 60 * 60 * 1_000;
+
+/**
+ * True once an event has its results or began at least 24 hours ago. The time
+ * limit covers a source outage: without it, a card whose results never
+ * arrived would show as live forever.
+ */
+export function isEventOver(
+  startsAt: string,
+  completed: boolean,
+  now: number = Date.now(),
+): boolean {
+  return completed || now - Date.parse(startsAt) >= MAX_EVENT_DURATION_MS;
+}
+
 const TERMINAL_BOUT_STATUSES = new Set<BoutStatus>([
   "final",
   "canceled",

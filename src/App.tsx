@@ -51,6 +51,7 @@ import { WEIGHT_LABEL } from "./ui/format.ts";
 import {
   hasEventCompleted,
   hasEventStarted,
+  isEventOver,
   sameEvent,
   selectFightTabBoutId,
 } from "./lib/eventIdentity.ts";
@@ -584,7 +585,10 @@ export default function App() {
     return athleteId ? currentEventAthletePhotos[athleteId] : undefined;
   };
   const eventStarted = hasEventStarted(event.startsAt);
-  const eventCompleted = hasEventCompleted(event.bouts);
+  const eventCompleted = isEventOver(
+    event.startsAt,
+    hasEventCompleted(event.bouts),
+  );
 
   const dashboardEventEntry: EventListEntry = {
     id: event.id,
@@ -630,12 +634,16 @@ export default function App() {
     )
     .map((upcomingEvent) => {
       const corners = upcomingEventPhotos[upcomingEvent.eventId];
+      const isComplete = isEventOver(
+        upcomingEvent.startsAt,
+        upcomingEvent.status === "completed",
+      );
       return {
         id: upcomingEvent.eventId,
         name: upcomingEvent.name,
         startsAt: upcomingEvent.startsAt,
-        isComplete: upcomingEvent.status === "completed",
-        isLive: upcomingEvent.status !== "completed" &&
+        isComplete,
+        isLive: !isComplete &&
           (upcomingEvent.status === "live" ||
             hasEventStarted(upcomingEvent.startsAt)),
         ...(corners?.red
