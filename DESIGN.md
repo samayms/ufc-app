@@ -1,6 +1,6 @@
 ---
 name: UFC Live Dashboard
-description: A corner-colored fight terminal — private second-screen companion for live UFC cards.
+description: A corner-colored fight terminal — personal second-screen companion for live UFC cards.
 colors:
   bg: "#070a12"
   surface: "#0e1423"

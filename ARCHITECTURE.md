@@ -1,6 +1,6 @@
 # Architecture
 
-Private, single-user UFC live dashboard. One Node process on one Fly.io
+Personal UFC live dashboard, publicly reachable with no login. One Node process on one Fly.io
 Machine serves a React SPA, runs a collector that ingests live fight data
 and market odds, and persists everything to a single SQLite file backed up
 continuously to R2. This document explains how the pieces fit together and
