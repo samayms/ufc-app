@@ -28,6 +28,7 @@ import {
 } from "./eventRotationSupervisor.ts";
 import { materializeKalshiPrivateKey } from "./kalshiKeyMaterializer.ts";
 import { loadEspnEventState, loadLiveEventState } from "./liveEventState.ts";
+import { loadStateOrSaved } from "./startupState.ts";
 import { JsonlStorage } from "./storage.ts";
 import {
   createEspnScheduleSource,
@@ -82,15 +83,23 @@ export async function startApp(): Promise<{
   }
   // Bind every interface in production so Fly's proxy can reach the
   // Machine; local dev tooling still gets collector.ts's 127.0.0.1 default.
+  let startedFromSavedCard = false;
   const collectorOptions = {
     host: process.env.HOST ?? "0.0.0.0",
     storage,
     ...(config.dataMode === "live"
       ? {
-          stateLoader: () => loadLiveEventState({
-            scheduleSource,
-            preferredEventIds: [...new Set(preferredEventIds)],
-          }),
+          stateLoader: async () => {
+            const result = await loadStateOrSaved({
+              load: () => loadLiveEventState({
+                scheduleSource,
+                preferredEventIds: [...new Set(preferredEventIds)],
+              }),
+              storage,
+            });
+            startedFromSavedCard = result.saved;
+            return result.state;
+          },
         }
       : {}),
   } as const;
@@ -108,7 +117,14 @@ export async function startApp(): Promise<{
   });
   eventArchiver.start();
 
-  let activeEventId = collector.getBootstrap().state?.event.id;
+  // A saved card may be out of date, so do not treat its event as loaded: the
+  // first successful ESPN check then replaces it, even with the same event.
+  let activeEventId = startedFromSavedCard
+    ? undefined
+    : collector.getBootstrap().state?.event.id;
+  if (startedFromSavedCard) {
+    await storage.replace(EVENT_ROTATION_STORAGE_STREAM, []);
+  }
   const rotation =
     config.dataMode === "live"
       ? new EventRotationSupervisor({

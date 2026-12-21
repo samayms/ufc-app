@@ -192,6 +192,9 @@ export function createLiveEspnLifecycleProvider(
   });
 }
 
+const QUICK_ESPN_RETRIES = 3;
+const MAX_ESPN_BACKOFF_MS = 60_000;
+
 export interface LifecycleDriverOptions {
   machine: Pick<FightLifecycleMachine, "observe">;
   espnProvider: LifecycleObservationProvider;
@@ -386,6 +389,17 @@ export class LifecycleDriver {
     }
 
     if (delayMs === null) return; // event over — stop polling ESPN entirely
+
+    // A few quick retries ride out a blip. After that, slow to one a minute
+    // instead of hammering a source that is refusing us.
+    const extraFailures =
+      this.consecutiveEspnFailures - QUICK_ESPN_RETRIES;
+    if (extraFailures > 0) {
+      delayMs = Math.max(
+        delayMs,
+        Math.min(MAX_ESPN_BACKOFF_MS, delayMs * 2 ** extraFailures),
+      );
+    }
 
     this.timerHandle = this.timer.setTimeout(() => {
       this.timerHandle = undefined;

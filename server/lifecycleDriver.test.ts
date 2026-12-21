@@ -466,6 +466,46 @@ describe("LifecycleDriver", () => {
     await driver.close();
   });
 
+  it("slows down while ESPN keeps refusing and returns to full speed after", async () => {
+    const { machine } = await createMachine();
+    const time = new ManualDriverTime();
+    let refuse = true;
+    let calls = 0;
+    const driver = new LifecycleDriver({
+      machine,
+      espnProvider: {
+        fetchObservations: async () => {
+          calls += 1;
+          if (refuse) throw new Error("HTTP 403");
+          return [observationInput(time)];
+        },
+      },
+      espnPollingMs: 1_000,
+      clock: time,
+      timer: time,
+    });
+    await driver.start();
+    for (let second = 0; second < 600; second += 1) {
+      time.advance(1_000);
+      await driver.idle();
+    }
+    // Ten minutes of refusals: a handful of quick tries, then one a minute.
+    expect(calls).toBeGreaterThan(10);
+    expect(calls).toBeLessThan(25);
+
+    refuse = false;
+    for (let second = 0; second < 60; second += 1) {
+      time.advance(1_000);
+      await driver.idle();
+    }
+    expect(driver.getConsecutiveEspnFailures()).toBe(0);
+    const recovered = calls;
+    time.advance(1_000);
+    await driver.idle();
+    expect(calls).toBe(recovered + 1);
+    await driver.close();
+  });
+
   it("rejects non-positive polling intervals", async () => {
     const { machine } = await createMachine();
     const espnProvider: LifecycleObservationProvider = {
