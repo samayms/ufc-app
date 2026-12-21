@@ -112,6 +112,22 @@ describe("createLiveGeminiSummarizer", () => {
     );
   });
 
+  it("removes a judge score the model restated", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        geminiResponse("Reyes presses, up 10-9 on two cards. Volkov circles."),
+      );
+    const summarizer = createLiveGeminiSummarizer({
+      apiKey: "test-key",
+      fetchImpl,
+    });
+
+    await expect(summarizer.summarize(input)).resolves.toBe(
+      "Reyes presses. Volkov circles.",
+    );
+  });
+
   it("returns nothing when the model is refused or rate limited", async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()

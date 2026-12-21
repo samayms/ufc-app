@@ -6,6 +6,7 @@ import {
   ROUND_SUMMARY_MIN_WORDS,
   buildRoundSummaryPrompt,
   enforceRoundSummary,
+  stripJudgeScores,
 } from "./roundSummary.ts";
 
 describe("the round summary budget", () => {
@@ -42,11 +43,12 @@ describe("enforceRoundSummary", () => {
     );
   });
 
-  it("keeps a scoreline written with a dash readable as a score", () => {
-    const result = enforceRoundSummary("The writers had it 10–9 Reyes.");
-
-    expect(result).toBe("The writers had it 10-9 Reyes.");
-    expect(result).not.toContain("–");
+  it("removes a scoreline written with an en dash", () => {
+    expect(
+      enforceRoundSummary(
+        "Reyes controls the round. The writers had it 10–9 Reyes.",
+      ),
+    ).toBe("Reyes controls the round.");
   });
 
   it("collapses newlines and stray whitespace into flowing prose", () => {
@@ -190,5 +192,80 @@ describe("buildRoundSummaryPrompt", () => {
 
     expect(prompt).toContain("end with one closing sentence");
     expect(prompt).toContain("do not use a fixed template");
+  });
+});
+
+describe("stripJudgeScores", () => {
+  it("drops the clauses that carry a score", () => {
+    expect(
+      stripJudgeScores(
+        "Coria took it clearly, up 10-9 on two cards and 30-27 overall entering the third.",
+      ),
+    ).toBe("Coria took it clearly.");
+  });
+
+  it("handles en dash, reversed order and the word to", () => {
+    expect(stripJudgeScores("Reyes wins. Judges had it 10\u20139 there.")).toBe(
+      "Reyes wins.",
+    );
+    expect(
+      stripJudgeScores("Reyes wins. Two cards read 9-10 for Volkov."),
+    ).toBe("Reyes wins.");
+    expect(stripJudgeScores("Reyes wins. One judge saw it 10 to 9.")).toBe(
+      "Reyes wins.",
+    );
+    expect(stripJudgeScores("Reyes wins. It was 29 - 28 on one card.")).toBe(
+      "Reyes wins.",
+    );
+  });
+
+  it("drops a score-only sentence between two good ones", () => {
+    expect(
+      stripJudgeScores("Reyes jabs. It was 10-9 Reyes. Volkov answers."),
+    ).toBe("Reyes jabs. Volkov answers.");
+  });
+
+  it("drops a leading clause with the score and recapitalizes", () => {
+    expect(stripJudgeScores("Up 10-9, reyes took the round!")).toBe(
+      "Reyes took the round!",
+    );
+  });
+
+  it("returns an empty string when every sentence goes", () => {
+    expect(stripJudgeScores("10-9 Reyes. Final 30-27.")).toBe("");
+  });
+
+  it("accepts totals over two to five rounds", () => {
+    for (const score of ["20-18", "29-28", "30-27", "48-47", "50-45"]) {
+      expect(stripJudgeScores(`Reyes won. Cards read ${score}.`)).toBe(
+        "Reyes won.",
+      );
+    }
+  });
+
+  it("leaves ordinary numbers alone", () => {
+    for (const text of [
+      "Reyes lands 12-4 in strikes.",
+      "He holds a 3-1 lead in takedowns.",
+      "Reyes outlands him 29-14.",
+      "Volkov is 15-3 as a pro.",
+      "Volkov is 10-9-1 as a pro.",
+      "It was 10-9-2024 on the poster.",
+      "Reyes lands 10.9 strikes a minute.",
+      "Reyes lands 5-10 body kicks.",
+    ]) {
+      expect(stripJudgeScores(text)).toBe(text);
+    }
+  });
+
+  it("returns text without a score exactly as given", () => {
+    const text = "  Reyes jabs;  Volkov answers.\nNo score here ";
+    expect(stripJudgeScores(text)).toBe(text);
+  });
+
+  it("is applied by enforceRoundSummary before truncation", () => {
+    expect(enforceRoundSummary("Reyes presses. Scored 10\u20139 Reyes.")).toBe(
+      "Reyes presses.",
+    );
   });
 });

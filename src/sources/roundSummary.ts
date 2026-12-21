@@ -58,9 +58,54 @@ export function enforceRoundSummary(text: string): string {
     .replace(/\s+/g, " ")
     .trim();
 
-  return dashed.length <= ROUND_SUMMARY_MAX_CHARS
-    ? dashed
-    : truncateToBudget(dashed);
+  const clean = stripJudgeScores(dashed);
+  return clean.length <= ROUND_SUMMARY_MAX_CHARS
+    ? clean
+    : truncateToBudget(clean);
+}
+
+// Two 1-2 digit numbers joined by a dash or "to", not part of a longer number,
+// decimal, date or hyphen chain.
+const SCORE_PAIR =
+  /(?<![\d.\/]|\d\s*[-–—])(\d{1,2})\s*(?:[-–—]|\bto\b)\s*(\d{1,2})(?!\d|[./]\d|\s*[-–—]\s*\d)/g;
+
+function isJudgeScore(a: number, b: number): boolean {
+  const hi = Math.max(a, b);
+  const lo = Math.min(a, b);
+  if (hi === 10 && lo >= 6) return true;
+  for (let n = 2; n <= 5; n++) {
+    if (hi >= 9 * n && hi <= 10 * n && lo >= 8 * n && lo <= hi) return true;
+  }
+  return false;
+}
+
+function hasJudgeScore(text: string): boolean {
+  return [...text.matchAll(SCORE_PAIR)].some((m) =>
+    isJudgeScore(Number(m[1]), Number(m[2])),
+  );
+}
+
+/**
+ * Removes judge scores (10-9, 30-27 and the like) from summary text by dropping
+ * the comma or semicolon clause that carries them, or the whole sentence when
+ * nothing else is left. Text without a score is returned untouched.
+ */
+export function stripJudgeScores(text: string): string {
+  if (!hasJudgeScore(text)) return text;
+  const kept: string[] = [];
+  for (const sentence of text.trim().split(/(?<=[.!?])\s+/)) {
+    if (!hasJudgeScore(sentence)) {
+      kept.push(sentence);
+      continue;
+    }
+    const [, body = "", end = ""] = /^(.*?)([.!?]*)$/s.exec(sentence) ?? [];
+    const rest = body
+      .split(/\s*[,;]\s*/)
+      .filter((clause) => clause && !hasJudgeScore(clause))
+      .join(", ");
+    if (rest) kept.push(rest[0]!.toUpperCase() + rest.slice(1) + end);
+  }
+  return kept.join(" ");
 }
 
 /**
@@ -89,12 +134,11 @@ function truncateToBudget(text: string): string {
 function describeScorers(cards: readonly SherdogScorerCard[]): string {
   const described = cards
     .filter((card) => card.winner !== undefined)
-    .map(
-      (card) =>
-        `${card.scorer} scored it ${card.roundScore ?? ""} for ${card.winner}`.replace(
-          /\s+/g,
-          " ",
-        ),
+    .map((card) =>
+      `${card.scorer} scored it ${card.roundScore ?? ""} for ${card.winner}`.replace(
+        /\s+/g,
+        " ",
+      ),
     );
   return described.join("; ");
 }
