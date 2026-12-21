@@ -5,7 +5,6 @@ import {
   SOURCE_HEALTH_STORAGE_STREAM,
   SOURCE_METRICS_STORAGE_STREAM,
 } from "./health.ts";
-import { LAB_TIMELINE_STREAM } from "./lab/timeline.ts";
 import { DEFAULT_LIFECYCLE_STORAGE_STREAM } from "./lifecycle.ts";
 import {
   AMBIGUOUS_MAPPING_STREAM,
@@ -272,12 +271,6 @@ export const STREAM_RETENTION: Record<string, RetentionPolicy> = {
   [SHERDOG_SCORER_PROFILES_STORAGE_STREAM]: {
     kind: "last-per-key",
     key: (value) => stringAt(value, "value", "normalizedName"),
-  },
-  [LAB_TIMELINE_STREAM]: {
-    // The lab UI retains 5k entries in memory; twice that is a generous local
-    // investigation window without preserving fight-night captures forever.
-    kind: "newest",
-    limit: 10_000,
   },
 };
 

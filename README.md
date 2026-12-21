@@ -195,35 +195,11 @@ tmux attach -t ufcbuild
 
 List existing sessions with `tmux ls`.
 
-## The lab
-
-```bash
-npm run lab        # http://localhost:5055
-```
-
-A synchronized fight and round-end timing instrument. Choose a fight and press
-**Fight started — track ESPN** at the opening bell. ESPN is then sampled every
-2.5 seconds for its period, reported clock, state, and completion flag while a
-local clock counts down between samples. Choose the round and press **Round
-ended — fire all sources** at the horn (spacebar also works). That one press
-immediately requests CITO, ESPN, and Kalshi against the same timestamp while
-the five-second ESPN monitor continues. Pending CITO stats retry every five
-seconds; Kalshi captures one matching fight-market snapshot.
-
-The page shows every source's response count, result, and horn-relative
-latency. CITO stats appear in a red-corner/blue-corner table, ESPN names the
-exact round-end signal it observed, and Kalshi shows both fighter prices.
-**Stop polling** cancels the measurement at any time, and the combined raw
-source JSON remains available for debugging. The lab shares nothing with the
-app — no collector, event bus, or React — so it stays usable if the dashboard
-is not.
-
 ## Useful commands
 
 ```bash
 npm run app        # Real app only: compiled dashboard on 4173 + collector
 npm run dev        # Start the local development server
-npm run lab        # Lab only: timing instrument on 5055
 npm run collector  # Start the local data collector
 npm run check      # Type check, then run every test
 npm test           # Run the test suite once

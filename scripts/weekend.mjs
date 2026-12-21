@@ -8,8 +8,7 @@
  *   - compiled dashboard server on 4173
  *   - readiness checks and browser opening
  *
- * It intentionally never starts the independent lab on 5055 or Vite's
- * development server on 5173.
+ * It intentionally never starts Vite's development server on 5173.
  */
 
 import { spawn } from "node:child_process";
@@ -47,7 +46,7 @@ function printPlan() {
   5. Health-check both services
   6. Open ${WEEKEND_DASHBOARD_URL}
 
-Ports 5055 and 5173 are not used.`);
+Port 5173 is not used.`);
 }
 
 function pipeWithPrefix(name, stream) {
