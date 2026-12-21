@@ -4,8 +4,8 @@ A React dashboard for following a UFC event in one place. It combines bout
 status, round-by-round scoring, recent fighter form, sportsbook and prediction
 market odds, and media scorecards.
 
-The app currently runs entirely from local fixture data, so no API keys or
-external services are required.
+Local development uses fixture data by default, so no API keys or external
+services are required. Production runs in live mode and needs credentials.
 
 ## Run the app
 
@@ -140,8 +140,7 @@ score. Empty pre-rendered round headings and scorer names are not treated as a
 report. Completed timed rounds keep polling until Sherdog's named scorecards
 arrive; finish rounds remain valid with commentary and no 10-9 cards.
 
-Every source behavior that only a real card can confirm is tracked in
-[`LIVE_CARD_VALIDATION.md`](LIVE_CARD_VALIDATION.md). A green test suite proves
+A green test suite proves
 the collector handles the payload shapes we believe the sources emit; it proves
 nothing about whether they emit them.
 
@@ -176,9 +175,7 @@ Other lifecycle driver settings:
 
 The real collector uses ESPN exclusively for live lifecycle and fight stats;
 it does not construct or poll a Cito client. ESPN's scoreboard path and core
-competitor-stat paths are covered by captured-shape parser tests. See
-[`LIVE_CARD_VALIDATION.md`](LIVE_CARD_VALIDATION.md) for exactly which
-assumptions a real card still needs to confirm.
+competitor-stat paths are covered by captured-shape parser tests.
 
 ## Keep it running with tmux
 
@@ -219,7 +216,7 @@ exact round-end signal it observed, and Kalshi shows both fighter prices.
 **Stop polling** cancels the measurement at any time, and the combined raw
 source JSON remains available for debugging. The lab shares nothing with the
 app — no collector, event bus, or React — so it stays usable if the dashboard
-is not. `WEEKEND_RUNBOOK.md` is the fight-night procedure.
+is not.
 
 ## Useful commands
 
@@ -228,6 +225,7 @@ npm run app        # Real app only: compiled dashboard on 4173 + collector
 npm run dev        # Start the local development server
 npm run lab        # Lab only: timing instrument on 5055
 npm run collector  # Start the local data collector
+npm run check      # Type check, then run every test
 npm test           # Run the test suite once
 npm run test:collector # Run collector/server tests
 npm run typecheck  # Check TypeScript types

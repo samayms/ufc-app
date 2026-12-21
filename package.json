@@ -15,6 +15,7 @@
     "test:collector": "vitest run server",
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit",
+    "check": "npm run typecheck && npm test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env -e \"const {runMigrations}=await import('./server/db/migrate.ts'); runMigrations(); console.log('Migrations applied.');\" --input-type=module",
     "repair:espn-results": "node --env-file-if-exists=.env server/reconcileEspnResults.ts",
