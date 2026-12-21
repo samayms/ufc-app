@@ -334,6 +334,20 @@ describe("FightLifecycleMachine", () => {
     ]);
   });
 
+  it("stays in the same round through a ten-minute stoppage", async () => {
+    const { bus, machine } = await createMachine();
+    await machine.observe(observation(0, { state: "pre", clockSeconds: undefined }));
+    for (let second = 1; second <= 600; second += 1) {
+      await machine.observe(observation(second, { clockSeconds: 150 }));
+    }
+    await machine.observe(observation(601, { clockSeconds: 149 }));
+    expect(eventsOfType(bus.getEventLog(), "ROUND_ENDED")).toEqual([]);
+    expect(eventsOfType(bus.getEventLog(), "PROVISIONAL_ROUND_ENDED")).toEqual([]);
+
+    await machine.observe(observation(760, { period: 2, clockSeconds: 300 }));
+    expect(eventsOfType(bus.getEventLog(), "ROUND_ENDED")).toHaveLength(1);
+  });
+
   it("supersedes a zero-clock boundary when the clock resumes and can re-emit it", async () => {
     const onProvisionalSuperseded = vi.fn();
     const { bus, machine } = await createMachine({

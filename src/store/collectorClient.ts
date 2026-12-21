@@ -789,6 +789,13 @@ function parseLifecycleObservation(
  * Ticks a stored sync's clock forward to `atReceivedAt`, the same math the
  * browser uses to render the live countdown between polls.
  */
+/**
+ * How far the on-screen clock may run past ESPN's last reported change. A
+ * long stoppage freezes ESPN's clock; without this limit ours would keep
+ * counting to 0:00 and look as if the round had ended.
+ */
+const MAX_CLOCK_LEAD_SECONDS = 60;
+
 export function interpolateClockSeconds(
   sync: Pick<CollectorClockSync, "clockSeconds" | "receivedAt">,
   now: number,
@@ -798,7 +805,11 @@ export function interpolateClockSeconds(
   const elapsedSeconds = Number.isFinite(receivedAt)
     ? Math.max(0, Math.floor((now - receivedAt) / 1_000))
     : 0;
-  return Math.max(0, Math.floor(sync.clockSeconds) - elapsedSeconds);
+  return Math.max(
+    0,
+    Math.floor(sync.clockSeconds) -
+      Math.min(elapsedSeconds, MAX_CLOCK_LEAD_SECONDS),
+  );
 }
 
 /**

@@ -15,10 +15,20 @@ describe("BoutHeader live clock", () => {
       interpolateClockSeconds(sync, Date.parse("2026-07-28T01:00:04Z")),
     ).toBe(193);
     expect(
-      interpolateClockSeconds(sync, Date.parse("2026-07-28T01:10:00Z")),
+      interpolateClockSeconds(
+        { ...sync, clockSeconds: 20 },
+        Date.parse("2026-07-28T01:00:30Z"),
+      ),
     ).toBe(0);
     expect(formatFightClock(193)).toBe("3:13");
     expect(formatFightClock(undefined)).toBe("-:--");
+  });
+
+  it("waits instead of running out during a ten-minute stoppage", () => {
+    const sync = { clockSeconds: 197, receivedAt: "2026-07-28T01:00:00Z" };
+    expect(
+      interpolateClockSeconds(sync, Date.parse("2026-07-28T01:10:00Z")),
+    ).toBe(137);
   });
 
   it("renders the synchronized ESPN clock as the primary live datum", () => {
