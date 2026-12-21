@@ -2,9 +2,10 @@
 
 Shared by Claude Code and Codex. `CLAUDE.md` imports this file, so edit here.
 
-Private, personal-use dashboard for watching UFC events live. One user only.
-Never public, shared or redistributed: several data sources are licensed for
-personal non-commercial use only.
+Personal dashboard for watching UFC events live. The code and the app are public
+by the owner's choice, and no login is wanted. Never use it commercially:
+several data sources are licensed for personal non-commercial use only. Ask the
+owner before adding anything that redistributes source data in bulk.
 
 ## Commands
 
