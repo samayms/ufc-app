@@ -307,7 +307,6 @@ describe.skipIf(!localhostAvailable)(
           "bout-main": {
             rounds: {
               espn: expect.any(Array),
-              cito: expect.any(Array),
               sherdog: expect.any(Array),
             },
           },
@@ -319,7 +318,6 @@ describe.skipIf(!localhostAvailable)(
           mappingConfidence: 1,
           externalRefs: expect.arrayContaining([
             { source: "espn", id: "401770001" },
-            { source: "cito", id: "cito-bout-9001" },
           ]),
         }),
       ]),
@@ -563,7 +561,7 @@ describe.skipIf(!localhostAvailable)(
 
     await collector.push.publish("update", {
       note: secretValues.join(" "),
-      authorization: credentialEnv.CITO_API_KEY,
+      authorization: credentialEnv.KALSHI_API_KEY_ID,
       nested: { token: credentialEnv.KALSHI_API_KEY_ID },
     });
     const update = await client.nextEvent();
@@ -1315,20 +1313,12 @@ describe("fixture collector loading", () => {
         ...liveEnv,
         DATA_MODE: "live",
         COLLECTOR_PORT: "0",
-        CITO_API_BASE_URL: "https://cito.example.invalid/api/v1",
         SHERDOG_PERMISSION_SCOPE: "none",
         LIFECYCLE_DRIVER_ENABLED: "false",
         PRE_EVENT_POLL_ENABLED: "false",
       },
       storage: new MemoryStorage(),
       stateLoader,
-      cito: {
-        discoveryTransport: {
-          async get() {
-            return { data: [] };
-          },
-        },
-      },
       market: { transports: [] },
       sherdog: { fetchImpl: blockedFetch },
     });
@@ -1356,20 +1346,12 @@ describe("fixture collector loading", () => {
         ...liveEnv,
         DATA_MODE: "live",
         COLLECTOR_PORT: "0",
-        CITO_API_BASE_URL: "https://cito.example.invalid/api/v1",
         SHERDOG_PERMISSION_SCOPE: "sherdog-read",
         LIFECYCLE_DRIVER_ENABLED: "false",
         PRE_EVENT_POLL_ENABLED: "false",
       },
       storage: new MemoryStorage(),
       stateLoader,
-      cito: {
-        discoveryTransport: {
-          async get() {
-            return { data: [] };
-          },
-        },
-      },
       market: { transports: [] },
       roundStats: { clock: liveTime, timer: liveTime },
       sherdog: {

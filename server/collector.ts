@@ -12,15 +12,9 @@ import type {
   Bout,
   BoutView,
   DashboardState,
-  ExternalRef,
   OddsSnapshot,
   SourceId,
 } from "../src/schema.ts";
-import {
-  createCitoSource,
-  createFixtureCitoRoundStatsFetcher,
-  type CitoRoundStatsFetcher,
-} from "../src/sources/cito.ts";
 import type { SourceConfig } from "../src/sources/contract.ts";
 import { createEspnSource } from "../src/sources/espn.ts";
 import { fetchEspnCoreCumulativeStats } from "../src/sources/espnCoreStats.ts";
@@ -205,52 +199,8 @@ export interface CollectorBootstrap {
 type ClientBootstrap = Omit<CollectorBootstrap, "metrics" | "alerts">;
 
 export interface CollectorRoundStatsOptions {
-  fetcher?: CitoRoundStatsFetcher;
   clock?: RoundJobClock;
   timer?: RoundJobTimer;
-  initialDelayMs?: number;
-  retryDelayMs?: number;
-  quotaPolicy?: QuotaPolicy;
-}
-
-/** @deprecated Cito is intentionally ignored by the ESPN-only live collector. */
-export interface CollectorCitoOptions {
-  discoveryTransport?: unknown;
-}
-
-/** Keeps vendor ids at the source boundary; round jobs continue to use canonical ids. */
-export function createCitoRoundStatsRefTranslator(
-  fetcher: CitoRoundStatsFetcher,
-  getExternalRefs: (internalBoutId: string) => readonly ExternalRef[],
-  onMissingRef: (internalBoutId: string) => void,
-): CitoRoundStatsFetcher {
-  const reportedMissing = new Set<string>();
-  const resolve = (internalBoutId: string): string | undefined => {
-    const ref = getExternalRefs(internalBoutId).find(
-      (candidate) => candidate.source === "cito",
-    );
-    if (ref !== undefined) return ref.id;
-    if (!reportedMissing.has(internalBoutId)) {
-      reportedMissing.add(internalBoutId);
-      onMissingRef(internalBoutId);
-    }
-    return undefined;
-  };
-
-  return {
-    async fetchRound(internalBoutId, round) {
-      const citoBoutId = resolve(internalBoutId);
-      return citoBoutId === undefined
-        ? null
-        : fetcher.fetchRound(citoBoutId, round);
-    },
-    async fetchAllRounds(internalBoutId) {
-      const citoBoutId = resolve(internalBoutId);
-      return citoBoutId === undefined
-        ? []
-        : fetcher.fetchAllRounds(citoBoutId);
-    },
-  };
 }
 
 export interface CollectorMarketOptions {
@@ -286,7 +236,6 @@ export interface CollectorLifecycleDriverOptions {
   /** Overrides config.lifecycleDriverEnabled (defaults to live mode only; see README). */
   enabled?: boolean;
   espnProvider?: LifecycleObservationProvider;
-  citoProvider?: LifecycleObservationProvider;
   clock?: LifecycleDriverClock;
   timer?: LifecycleDriverTimer;
 }
@@ -321,8 +270,6 @@ export interface CreateCollectorOptions {
     "bufferSize" | "heartbeatMs" | "now" | "flushIntervalMs"
   >;
   roundStats?: CollectorRoundStatsOptions;
-  /** Retained only so older fixture callers remain source-compatible. */
-  cito?: CollectorCitoOptions;
   market?: CollectorMarketOptions;
   sportsbook?: CollectorSportsbookOptions;
   sherdog?: CollectorSherdogOptions;
@@ -538,7 +485,6 @@ function fixtureHealth(state: DashboardState): SourceHealth[] {
   const sources: SourceId[] = [
     "fixture",
     "espn",
-    "cito",
     "sherdog",
     "kalshi",
     "polymarket",
@@ -569,7 +515,6 @@ export async function loadFixtureState(): Promise<DashboardState> {
   const sherdog = createSherdogSource(sourceConfig);
   const kalshi = createKalshiSource(sourceConfig);
   const espn = createEspnSource(sourceConfig);
-  const cito = createCitoSource(sourceConfig);
   const boutViews: Record<string, BoutView> = {};
 
   for (const bout of event.bouts) {
@@ -580,7 +525,6 @@ export async function loadFixtureState(): Promise<DashboardState> {
     const kalshiSnapshot = await kalshi.getOddsSnapshot(bout);
     const sherdogRounds = await sherdog.getRoundUpdates(bout);
     const espnRounds = await espn.getRoundUpdates(bout);
-    const citoRounds = await cito.getRoundUpdates(bout);
     const kalshiTicks = await kalshi.getTickHistory(bout.id);
     const polymarketTicks = await polymarket.getTickHistory(bout.id);
     const sportsbookTicks = await oddsApi.getTickHistory(bout.id);
@@ -617,7 +561,6 @@ export async function loadFixtureState(): Promise<DashboardState> {
     const rounds: BoutView["rounds"] = {};
     if (sherdogRounds.length > 0) rounds.sherdog = sherdogRounds;
     if (espnRounds.length > 0) rounds.espn = espnRounds;
-    if (citoRounds.length > 0) rounds.cito = citoRounds;
 
     boutViews[bout.id] = {
       bout,
@@ -722,7 +665,6 @@ function readJsonBody(
 const MAPPING_OVERRIDE_SOURCES = new Set<SourceId>([
   "espn",
   "sherdog",
-  "cito",
   "kalshi",
   "polymarket",
   "odds-api-io",
@@ -908,7 +850,6 @@ export async function createCollector(
 
   const defaultStaleAfterMs: Readonly<Record<string, number>> = {
     espn: config.staleAfterMs.lifecycle,
-    cito: config.staleAfterMs.stats,
     kalshi: config.staleAfterMs.markets,
     polymarket: config.staleAfterMs.markets,
     "odds-api-io": config.staleAfterMs.markets,
@@ -1025,15 +966,9 @@ export async function createCollector(
     roundStatsOptions?.clock ?? options.sportsbook?.clock;
   const roundJobTimer =
     roundStatsOptions?.timer ?? options.sportsbook?.timer;
-  // Cito remains a fixture-only compatibility source.  Live collection is
-  // ESPN-only: do not discover cards, construct a client, or issue a Cito
-  // request from the real app.
-  const initializedCitoRoundStatsFetcher =
-    roundStatsOptions?.fetcher ?? createFixtureCitoRoundStatsFetcher();
   const initializedRoundStats = await RoundStatsPipeline.create({
     eventBus,
     storage,
-    fetcher: initializedCitoRoundStatsFetcher,
     publish: async (record) => {
       await push.publish("update", {
         kind: "round",
@@ -1047,16 +982,6 @@ export async function createCollector(
     ...(roundJobTimer === undefined
       ? {}
       : { timer: roundJobTimer }),
-    ...(roundStatsOptions?.initialDelayMs === undefined
-      ? {}
-      : { initialDelayMs: roundStatsOptions.initialDelayMs }),
-    ...(roundStatsOptions?.retryDelayMs === undefined
-      ? {}
-      : { retryDelayMs: roundStatsOptions.retryDelayMs }),
-    ...(roundStatsOptions?.quotaPolicy === undefined
-      ? {}
-      : { quotaPolicy: roundStatsOptions.quotaPolicy }),
-    enableCitoJobs: config.dataMode === "fixture",
   });
   roundStats = initializedRoundStats;
   for (const snapshot of initializedTickStore.getSnapshots()) {

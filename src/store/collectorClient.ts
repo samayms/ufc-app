@@ -44,27 +44,6 @@ export interface CollectorSourceHealth {
   message?: string;
 }
 
-interface CollectorFighterRoundStats extends RoundStats {
-  significantStrikes: number;
-  totalStrikes: number;
-  takedowns: number;
-  takedownsAttempted: number;
-  controlTimeSeconds: number;
-  knockdowns: number;
-}
-
-interface CollectorRoundStats {
-  boutId: string;
-  round: number;
-  fighterA: CollectorFighterRoundStats;
-  fighterB: CollectorFighterRoundStats;
-  provisional: boolean;
-  revision: number;
-  sourceUpdatedAt?: string;
-  firstObservedAt: string;
-  lastObservedAt: string;
-}
-
 interface CollectorEspnRoundStats {
   boutId: string;
   round: number;
@@ -82,7 +61,6 @@ export interface CollectorUnifiedRound {
     | "clock_zero_provisional"
     | "period_transition"
     | "fight_completed";
-  citoStats?: CollectorRoundStats;
   espnStats?: CollectorEspnRoundStats;
   sherdog?: SherdogRoundObservation;
   marketAtEnd: {
@@ -129,7 +107,7 @@ export interface CollectorLifecycleDelivery {
 
 export interface CollectorClockSync {
   boutId: string;
-  source: "espn" | "cito";
+  source: "espn";
   state: "pre" | "in" | "post";
   period: number;
   completed: boolean;
@@ -180,7 +158,7 @@ interface CollectorBootstrap {
 
 interface ParsedLifecycleObservation {
   boutId: string;
-  source: "espn" | "cito";
+  source: "espn";
   state: "pre" | "in" | "post";
   period: number;
   completed: boolean;
@@ -512,72 +490,6 @@ function marketAtEndField(
   return "theOddsApi";
 }
 
-const STAT_KEYS = [
-  "significantStrikes",
-  "totalStrikes",
-  "takedowns",
-  "takedownsAttempted",
-  "controlTimeSeconds",
-  "knockdowns",
-] as const;
-
-function parseFighterStats(
-  value: unknown,
-): CollectorFighterRoundStats | null {
-  if (!isRecord(value)) return null;
-
-  const stats = {} as CollectorFighterRoundStats;
-  for (const key of STAT_KEYS) {
-    const stat = value[key];
-    if (
-      typeof stat !== "number" ||
-      !Number.isFinite(stat) ||
-      stat < 0
-    ) {
-      return null;
-    }
-    stats[key] = stat;
-  }
-  return stats;
-}
-
-function parseRoundStats(value: unknown): CollectorRoundStats | null {
-  if (!isRecord(value)) return null;
-  const fighterA = parseFighterStats(value.fighterA);
-  const fighterB = parseFighterStats(value.fighterB);
-
-  if (
-    typeof value.boutId !== "string" ||
-    !Number.isSafeInteger(value.round) ||
-    (value.round as number) < 1 ||
-    fighterA === null ||
-    fighterB === null ||
-    typeof value.provisional !== "boolean" ||
-    !Number.isSafeInteger(value.revision) ||
-    (value.revision as number) < 1 ||
-    (value.sourceUpdatedAt !== undefined &&
-      !isTimestamp(value.sourceUpdatedAt)) ||
-    !isTimestamp(value.firstObservedAt) ||
-    !isTimestamp(value.lastObservedAt)
-  ) {
-    return null;
-  }
-
-  return {
-    boutId: value.boutId,
-    round: value.round as number,
-    fighterA,
-    fighterB,
-    provisional: value.provisional,
-    revision: value.revision as number,
-    ...(value.sourceUpdatedAt === undefined
-      ? {}
-      : { sourceUpdatedAt: value.sourceUpdatedAt }),
-    firstObservedAt: value.firstObservedAt,
-    lastObservedAt: value.lastObservedAt,
-  };
-}
-
 const ESPN_STAT_KEYS = [
   "significantStrikesLanded",
   "significantStrikesAttempted",
@@ -743,10 +655,6 @@ function parseExpertConsensus(value: unknown): ExpertConsensus | null {
 
 function parseUnifiedRound(value: unknown): CollectorUnifiedRound | null {
   if (!isRecord(value)) return null;
-  const citoStats =
-    value.citoStats === undefined
-      ? undefined
-      : parseRoundStats(value.citoStats);
   const espnStats =
     value.espnStats === undefined
       ? undefined
@@ -768,7 +676,6 @@ function parseUnifiedRound(value: unknown): CollectorUnifiedRound | null {
     (value.endingSignal !== "clock_zero_provisional" &&
       value.endingSignal !== "period_transition" &&
       value.endingSignal !== "fight_completed") ||
-    (value.citoStats !== undefined && citoStats === null) ||
     (value.espnStats !== undefined && espnStats === null) ||
     (value.sherdog !== undefined && sherdog === null) ||
     (value.expertConsensus !== undefined &&
@@ -785,7 +692,6 @@ function parseUnifiedRound(value: unknown): CollectorUnifiedRound | null {
     round: value.round as number,
     detectedEndedAt: value.detectedEndedAt,
     endingSignal: value.endingSignal,
-    ...(citoStats == null ? {} : { citoStats }),
     ...(espnStats == null ? {} : { espnStats }),
     ...(sherdog == null ? {} : { sherdog }),
     marketAtEnd: value.marketAtEnd as CollectorUnifiedRound["marketAtEnd"],
@@ -849,7 +755,7 @@ function parseLifecycleObservation(
   if (
     !isRecord(value) ||
     typeof value.boutId !== "string" ||
-    (value.source !== "espn" && value.source !== "cito") ||
+    value.source !== "espn" ||
     (value.state !== "pre" &&
       value.state !== "in" &&
       value.state !== "post") ||
@@ -899,7 +805,7 @@ export function interpolateClockSeconds(
 }
 
 /**
- * ESPN (and Cito) only actually change their reported round clock every so
+ * ESPN only actually changes its reported round clock every so
  * often — far less often than we poll. Replacing the stored sync on every
  * poll regardless would make the on-screen countdown visibly stutter back
  * up to the same stale number instead of smoothly ticking down between
@@ -918,9 +824,7 @@ export function shouldAdoptClockSync(
   existing: CollectorClockSync | undefined,
   candidate: CollectorClockSync,
 ): boolean {
-  if (candidate.source !== "espn") return false;
   if (existing === undefined) return true;
-  if (existing.source !== "espn") return true;
   if (
     candidate.state === "post" ||
     candidate.completed ||
@@ -942,9 +846,6 @@ function clockSyncs(
 ): Record<string, CollectorClockSync> {
   const next = { ...current };
   for (const observation of observations) {
-    // Cito can still be present in historical fixture deliveries, but it is
-    // never allowed to seed or replace the browser's live ESPN clock.
-    if (observation.source !== "espn") continue;
     const candidate: CollectorClockSync = {
       boutId: observation.boutId,
       source: observation.source,
@@ -1577,33 +1478,6 @@ export function applyCollectorRound(
   if (view === undefined) return withLifecycle;
 
   const nextRounds = { ...view.rounds };
-  if (record.citoStats !== undefined) {
-    const stats = record.citoStats;
-    const existing = view.rounds.cito ?? [];
-    const previous = existing.find(
-      (round) => round.round === record.round,
-    );
-    const update: RoundUpdate = {
-      ...(previous ?? {
-        boutId: record.boutId,
-        round: record.round,
-      }),
-      stats: {
-        red: { ...stats.fighterA },
-        blue: { ...stats.fighterB },
-      },
-      provenance: {
-        source: "cito",
-        fetchedAt: stats.lastObservedAt,
-        synthetic: withLifecycle.event.provenance.synthetic,
-      },
-    };
-    nextRounds.cito = [
-      ...existing.filter((round) => round.round !== record.round),
-      update,
-    ].sort((left, right) => left.round - right.round);
-  }
-
   if (record.espnStats !== undefined) {
     const stats = record.espnStats;
     const existing = view.rounds.espn ?? [];
@@ -1781,21 +1655,13 @@ export function getCollectorRoundDelivery(
       candidate.boutId === boutId && candidate.round === round,
   );
   if (record === undefined) return undefined;
-  const stats = record.citoStats;
-  const citoHealth = snapshot?.health.cito;
 
   return {
-    source: stats === undefined ? "collector lifecycle" : "Cito",
-    ...(stats?.sourceUpdatedAt === undefined
-      ? { sourceUpdatedAt: record.detectedEndedAt }
-      : { sourceUpdatedAt: stats.sourceUpdatedAt }),
-    receivedAt: stats?.lastObservedAt ?? snapshot?.lastReceivedAt ??
-      record.detectedEndedAt,
-    stale:
-      snapshot?.connection !== "connected" ||
-      citoHealth?.fresh === false,
-    provisional: record.provisional || stats?.provisional === true,
-    ...(stats === undefined ? {} : { revision: stats.revision }),
+    source: "collector lifecycle",
+    sourceUpdatedAt: record.detectedEndedAt,
+    receivedAt: snapshot?.lastReceivedAt ?? record.detectedEndedAt,
+    stale: snapshot?.connection !== "connected",
+    provisional: record.provisional,
   };
 }
 

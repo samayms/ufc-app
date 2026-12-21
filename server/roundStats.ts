@@ -1,10 +1,3 @@
-import { createHash } from "node:crypto";
-import type {
-  CitoFighterRoundStats,
-  CitoRoundStatsFetcher,
-  CitoRoundStatsPayload,
-} from "../src/sources/cito.ts";
-import { CitoRoundStatsRequestError } from "../src/sources/cito.ts";
 import type {
   MarketBoundaryType,
   MarketSnapshot,
@@ -19,13 +12,7 @@ import type {
   CollectorEventBus,
 } from "./eventBus.ts";
 import {
-  RollingQuotaGuard,
-  type QuotaPolicy,
-} from "./quota.ts";
-import {
   RoundJobScheduler,
-  TerminalRoundJobError,
-  type RoundJob,
   type RoundJobClock,
   type RoundJobTimer,
 } from "./roundJobs.ts";
@@ -38,42 +25,9 @@ import {
   type EspnDerivedRoundStats,
 } from "./espnRoundStats.ts";
 
+/** No longer written; kept so server/retention.ts can still prune old data. */
 export const ROUND_STATS_STORAGE_STREAM = "round-stats";
 export const UNIFIED_ROUNDS_STORAGE_STREAM = "unified-rounds";
-export const CITO_ROUND_STATS_JOB_TYPE = "cito_round_stats";
-export const CITO_RECONCILIATION_JOB_TYPE =
-  "cito_round_stats_reconcile";
-
-export const DEFAULT_CITO_INITIAL_DELAY_MS = 6_000;
-export const DEFAULT_CITO_RETRY_DELAY_MS = 20_000;
-export const DEFAULT_CITO_QUOTA_POLICY: QuotaPolicy = {
-  perMinute: 9,
-  perHour: 500,
-  perDay: 5_000,
-};
-
-export interface FighterRoundStats {
-  significantStrikes: number;
-  totalStrikes: number;
-  takedowns: number;
-  takedownsAttempted: number;
-  controlTimeSeconds: number;
-  knockdowns: number;
-}
-
-export interface RoundStatsRecord {
-  boutId: string;
-  round: number;
-  fighterA: FighterRoundStats;
-  fighterB: FighterRoundStats;
-  provisional: boolean;
-  revision: number;
-  payloadHash: string;
-  sourceUpdatedAt?: string;
-  firstObservedAt: string;
-  lastObservedAt: string;
-}
-
 export type RoundEndingSignal =
   | "clock_zero_provisional"
   | "period_transition"
@@ -84,7 +38,6 @@ export interface UnifiedRoundRecord {
   round: number;
   detectedEndedAt: string;
   endingSignal: RoundEndingSignal;
-  citoStats?: RoundStatsRecord;
   espnStats?: EspnDerivedRoundStats;
   sherdog?: SherdogRoundObservation;
   marketAtEnd: MarketAtEnd;
@@ -103,22 +56,11 @@ export interface MarketAtEnd {
 export interface RoundStatsPipelineOptions {
   eventBus: CollectorEventBus;
   storage: Storage;
-  fetcher: CitoRoundStatsFetcher;
   publish?: (record: UnifiedRoundRecord) => Promise<void>;
   clock?: RoundJobClock;
   timer?: RoundJobTimer;
-  initialDelayMs?: number;
-  retryDelayMs?: number;
-  quotaPolicy?: QuotaPolicy;
-  quota?: RollingQuotaGuard;
   scheduler?: RoundJobScheduler;
   metrics?: Metrics;
-  enableCitoJobs?: boolean;
-}
-
-interface PersistedRoundStats {
-  version: 1;
-  record: RoundStatsRecord;
 }
 
 interface PersistedUnifiedRound {
@@ -133,43 +75,6 @@ type RoundBoundaryEvent = Extract<
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
-}
-
-function isFighterStats(value: unknown): value is FighterRoundStats {
-  if (!isRecord(value)) return false;
-
-  return [
-    value.significantStrikes,
-    value.totalStrikes,
-    value.takedowns,
-    value.takedownsAttempted,
-    value.controlTimeSeconds,
-    value.knockdowns,
-  ].every(
-    (stat) =>
-      typeof stat === "number" &&
-      Number.isFinite(stat) &&
-      stat >= 0,
-  );
-}
-
-function isRoundStatsRecord(value: unknown): value is RoundStatsRecord {
-  return (
-    isRecord(value) &&
-    typeof value.boutId === "string" &&
-    typeof value.round === "number" &&
-    Number.isSafeInteger(value.round) &&
-    value.round >= 1 &&
-    isFighterStats(value.fighterA) &&
-    isFighterStats(value.fighterB) &&
-    typeof value.provisional === "boolean" &&
-    typeof value.revision === "number" &&
-    Number.isSafeInteger(value.revision) &&
-    value.revision >= 1 &&
-    typeof value.payloadHash === "string" &&
-    typeof value.firstObservedAt === "string" &&
-    typeof value.lastObservedAt === "string"
-  );
 }
 
 const ESPN_STAT_KEYS = [
@@ -277,8 +182,6 @@ function isUnifiedRoundRecord(
     (value.endingSignal === "clock_zero_provisional" ||
       value.endingSignal === "period_transition" ||
       value.endingSignal === "fight_completed") &&
-    (value.citoStats === undefined ||
-      isRoundStatsRecord(value.citoStats)) &&
     (value.espnStats === undefined ||
       isEspnDerivedRoundStats(value.espnStats)) &&
     (value.sherdog === undefined ||
@@ -287,16 +190,6 @@ function isUnifiedRoundRecord(
     (value.expertConsensus === undefined ||
       isExpertConsensus(value.expertConsensus)) &&
     typeof value.provisional === "boolean"
-  );
-}
-
-function isPersistedRoundStats(
-  value: unknown,
-): value is PersistedRoundStats {
-  return (
-    isRecord(value) &&
-    value.version === 1 &&
-    isRoundStatsRecord(value.record)
   );
 }
 
@@ -312,18 +205,6 @@ function isPersistedUnifiedRound(
 
 function roundKey(boutId: string, round: number): string {
   return `${boutId}:${round}`;
-}
-
-function copyStats(stats: FighterRoundStats): FighterRoundStats {
-  return { ...stats };
-}
-
-function copyRoundStats(record: RoundStatsRecord): RoundStatsRecord {
-  return {
-    ...record,
-    fighterA: copyStats(record.fighterA),
-    fighterB: copyStats(record.fighterB),
-  };
 }
 
 function copyEspnStats(record: EspnDerivedRoundStats): EspnDerivedRoundStats {
@@ -372,9 +253,6 @@ function copyExpertConsensus(
 function copyUnified(record: UnifiedRoundRecord): UnifiedRoundRecord {
   return {
     ...record,
-    ...(record.citoStats === undefined
-      ? {}
-      : { citoStats: copyRoundStats(record.citoStats) }),
     ...(record.espnStats === undefined
       ? {}
       : { espnStats: copyEspnStats(record.espnStats) }),
@@ -446,37 +324,6 @@ function marketBoundaryKey(
   return `${boutId}:${round}:${boundaryType}:${source}`;
 }
 
-function completeFighterStats(
-  stats: CitoFighterRoundStats | undefined,
-): FighterRoundStats | undefined {
-  return isFighterStats(stats) ? { ...stats } : undefined;
-}
-
-function completePayload(
-  payload: CitoRoundStatsPayload,
-): { fighterA: FighterRoundStats; fighterB: FighterRoundStats } | undefined {
-  const fighterA = completeFighterStats(payload.fighterA);
-  const fighterB = completeFighterStats(payload.fighterB);
-  return fighterA === undefined || fighterB === undefined
-    ? undefined
-    : { fighterA, fighterB };
-}
-
-function payloadHash(payload: {
-  fighterA: FighterRoundStats;
-  fighterB: FighterRoundStats;
-}): string {
-  return createHash("sha256")
-    .update(JSON.stringify(payload))
-    .digest("hex");
-}
-
-function validateDelay(delayMs: number, field: string): void {
-  if (!Number.isFinite(delayMs) || delayMs < 0) {
-    throw new TypeError(`${field} must be a non-negative number`);
-  }
-}
-
 function endingSignal(event: RoundBoundaryEvent): RoundEndingSignal {
   if (event.type === "PROVISIONAL_ROUND_ENDED") {
     return "clock_zero_provisional";
@@ -484,32 +331,12 @@ function endingSignal(event: RoundBoundaryEvent): RoundEndingSignal {
   return event.confirmation;
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function terminalCitoError(error: unknown): TerminalRoundJobError | undefined {
-  if (
-    !(error instanceof CitoRoundStatsRequestError) ||
-    (error.kind !== "auth" &&
-      error.kind !== "quota" &&
-      error.kind !== "unavailable")
-  ) {
-    return undefined;
-  }
-  return new TerminalRoundJobError(`Cito round request failed: ${error.message}`);
-}
-
 export class RoundStatsPipeline {
-  readonly quota: RollingQuotaGuard;
-
   readonly scheduler: RoundJobScheduler;
 
   private readonly eventBus: CollectorEventBus;
 
   private readonly storage: Storage;
-
-  private readonly fetcher: CitoRoundStatsFetcher;
 
   private readonly publish:
     | ((record: UnifiedRoundRecord) => Promise<void>)
@@ -517,25 +344,13 @@ export class RoundStatsPipeline {
 
   private readonly clock: RoundJobClock;
 
-  private readonly initialDelayMs: number;
-
-  private readonly retryDelayMs: number;
-
   private readonly metrics: Metrics;
-
-  private readonly citoJobsEnabled: boolean;
-
-  private readonly stats = new Map<string, RoundStatsRecord>();
 
   private readonly liveEspnStats = new Map<string, EspnDerivedRoundStats>();
 
   private readonly espnAccumulator = new EspnRoundStatsAccumulator();
 
-  private readonly histories = new Map<string, RoundStatsRecord[]>();
-
   private readonly unified = new Map<string, UnifiedRoundRecord>();
-
-  private readonly confirmedRounds = new Set<string>();
 
   private readonly marketSnapshots = new Map<string, MarketSnapshot>();
 
@@ -545,37 +360,14 @@ export class RoundStatsPipeline {
 
   private stateQueue: Promise<void> = Promise.resolve();
 
-  private requestQueue: Promise<void> = Promise.resolve();
-
   private restorePromise: Promise<void> | undefined;
 
   constructor(options: RoundStatsPipelineOptions) {
-    const initialDelayMs =
-      options.initialDelayMs ?? DEFAULT_CITO_INITIAL_DELAY_MS;
-    const retryDelayMs =
-      options.retryDelayMs ?? DEFAULT_CITO_RETRY_DELAY_MS;
-    validateDelay(initialDelayMs, "initialDelayMs");
-    validateDelay(retryDelayMs, "retryDelayMs");
-
     this.eventBus = options.eventBus;
     this.storage = options.storage;
-    this.fetcher = options.fetcher;
     this.publish = options.publish;
     this.clock = options.clock ?? { now: () => Date.now() };
-    this.initialDelayMs = initialDelayMs;
-    this.retryDelayMs = retryDelayMs;
     this.metrics = options.metrics ?? NOOP_METRICS;
-    this.citoJobsEnabled = options.enableCitoJobs ?? true;
-    this.quota =
-      options.quota ??
-      new RollingQuotaGuard({
-        storage: options.storage,
-        policies: {
-          cito: options.quotaPolicy ?? DEFAULT_CITO_QUOTA_POLICY,
-        },
-        clock: this.clock,
-        metrics: this.metrics,
-      });
     this.scheduler =
       options.scheduler ??
       new RoundJobScheduler({
@@ -584,12 +376,6 @@ export class RoundStatsPipeline {
         ...(options.timer === undefined ? {} : { timer: options.timer }),
         metrics: this.metrics,
       });
-    if (this.citoJobsEnabled) {
-      this.scheduler.registerHandler(CITO_ROUND_STATS_JOB_TYPE, (job) =>
-        this.runRoundFetch(job));
-      this.scheduler.registerHandler(CITO_RECONCILIATION_JOB_TYPE, (job) =>
-        this.runReconciliation(job));
-    }
 
     this.unsubscribers.push(
       this.eventBus.subscribe(
@@ -620,24 +406,7 @@ export class RoundStatsPipeline {
     await this.restorePromise;
   }
 
-  getRoundStats(
-    boutId: string,
-    round: number,
-  ): RoundStatsRecord | undefined {
-    const record = this.stats.get(roundKey(boutId, round));
-    return record === undefined ? undefined : copyRoundStats(record);
-  }
-
-  getRevisionHistory(
-    boutId: string,
-    round: number,
-  ): readonly RoundStatsRecord[] {
-    return (this.histories.get(roundKey(boutId, round)) ?? []).map(
-      copyRoundStats,
-    );
-  }
-
-  /** Latest ESPN-derived live round totals; these are never fetched from Cito. */
+  /** Latest ESPN-derived live round totals. */
   getLiveEspnRoundStats(
     boutId: string,
     round: number,
@@ -812,7 +581,6 @@ export class RoundStatsPipeline {
       await eventQueue;
       await this.scheduler.idle();
       await this.stateQueue;
-      await this.requestQueue;
       if (eventQueue === this.eventQueue) return;
     }
   }
@@ -822,7 +590,6 @@ export class RoundStatsPipeline {
     await this.eventQueue;
     await this.scheduler.close();
     await this.stateQueue;
-    await this.requestQueue;
   }
 
   private enqueueEvent(operation: () => Promise<void>): void {
@@ -843,39 +610,18 @@ export class RoundStatsPipeline {
   }
 
   private async restoreFromStorage(): Promise<void> {
-    const [statsRecords, unifiedRecords] = await Promise.all([
-      this.storage.read<unknown>(ROUND_STATS_STORAGE_STREAM),
-      this.storage.read<unknown>(UNIFIED_ROUNDS_STORAGE_STREAM),
-    ]);
-
-    this.stats.clear();
-    this.histories.clear();
-    for (const persisted of statsRecords) {
-      if (!isPersistedRoundStats(persisted)) continue;
-      const record = copyRoundStats(persisted.record);
-      const key = roundKey(record.boutId, record.round);
-      this.stats.set(key, record);
-      const history = this.histories.get(key) ?? [];
-      if (
-        !history.some(
-          (entry) =>
-            entry.revision === record.revision &&
-            entry.payloadHash === record.payloadHash,
-        )
-      ) {
-        history.push(record);
-        history.sort((left, right) => left.revision - right.revision);
-        this.histories.set(key, history);
-      }
-    }
+    const unifiedRecords = await this.storage.read<unknown>(
+      UNIFIED_ROUNDS_STORAGE_STREAM,
+    );
 
     this.unified.clear();
     this.liveEspnStats.clear();
-    this.confirmedRounds.clear();
     this.marketSnapshots.clear();
     for (const persisted of unifiedRecords) {
       if (!isPersistedUnifiedRound(persisted)) continue;
       const restored = copyUnified(persisted.record);
+      // Records written while Cito was a source may still carry its stats.
+      delete (restored as { citoStats?: unknown }).citoStats;
       // Repair legacy contradictory records (confirmed ending signal plus
       // provisional=true) in memory on every process start. This makes the
       // invariant universal and immediately repairs already-persisted live
@@ -889,9 +635,6 @@ export class RoundStatsPipeline {
       this.unified.set(key, record);
       if (record.espnStats !== undefined) {
         this.liveEspnStats.set(key, copyEspnStats(record.espnStats));
-      }
-      if (record.endingSignal !== "clock_zero_provisional") {
-        this.confirmedRounds.add(key);
       }
     }
     this.seedEspnBaselinesFromUnified();
@@ -911,7 +654,6 @@ export class RoundStatsPipeline {
       }
     }
 
-    await this.quota.restore();
     await this.scheduler.restore();
   }
 
@@ -958,7 +700,6 @@ export class RoundStatsPipeline {
     event: RoundBoundaryEvent,
   ): Promise<void> {
     await this.restore();
-    const key = roundKey(event.boutId, event.round);
 
     this.espnAccumulator.markRoundEnded(
       event.boutId,
@@ -966,32 +707,13 @@ export class RoundStatsPipeline {
       event.detectedAt,
     );
 
-    if (event.type === "ROUND_ENDED") {
-      this.confirmedRounds.add(key);
-      await this.confirmExistingStats(event.boutId, event.round);
-    }
-
     await this.updateUnifiedBoundary(event);
-    if (!this.citoJobsEnabled) return;
-    await this.scheduler.schedule({
-      boutId: event.boutId,
-      round: event.round,
-      jobType: CITO_ROUND_STATS_JOB_TYPE,
-      dueAt: this.clock.now() + this.initialDelayMs,
-      retryPolicy: {
-        delayMs: this.retryDelayMs,
-        maxAttempts: 2,
-      },
-    });
   }
 
   private async onFightEnded(
     event: Extract<CollectorEvent, { type: "FIGHT_ENDED" }>,
   ): Promise<void> {
     await this.restore();
-    for (let round = 1; round <= event.round; round += 1) {
-      this.confirmedRounds.add(roundKey(event.boutId, round));
-    }
 
     // A fight that ends by mid-round stoppage never fires a
     // PROVISIONAL_ROUND_ENDED/ROUND_ENDED boundary for its final round — the
@@ -1012,209 +734,6 @@ export class RoundStatsPipeline {
         confirmation: "fight_completed",
       });
     }
-
-    if (!this.citoJobsEnabled) return;
-    await this.scheduler.schedule({
-      boutId: event.boutId,
-      round: event.round,
-      jobType: CITO_RECONCILIATION_JOB_TYPE,
-      dueAt: this.clock.now(),
-      retryPolicy: { delayMs: 0, maxAttempts: 1 },
-    });
-  }
-
-  private async runRoundFetch(job: RoundJob): Promise<void> {
-    let payload: CitoRoundStatsPayload | null;
-    try {
-      payload = await this.citoRequest(() =>
-        this.fetcher.fetchRound(job.boutId, job.round),
-      );
-    } catch (error) {
-      if (error instanceof TerminalRoundJobError) throw error;
-      const terminal = terminalCitoError(error);
-      if (terminal !== undefined) throw terminal;
-      if (error instanceof CitoRoundStatsRequestError) throw error;
-      throw new TerminalRoundJobError(
-        `Cito round request failed: ${errorText(error)}`,
-      );
-    }
-
-    if (payload === null) {
-      throw new Error(
-        `Cito round ${job.round} is absent for ${job.boutId}`,
-      );
-    }
-    if (
-      payload.boutId !== job.boutId ||
-      payload.round !== job.round ||
-      completePayload(payload) === undefined
-    ) {
-      throw new Error(
-        `Cito round ${job.round} is structurally incomplete for ${job.boutId}`,
-      );
-    }
-
-    await this.observePayload(payload);
-  }
-
-  private async runReconciliation(job: RoundJob): Promise<void> {
-    let payloads: CitoRoundStatsPayload[];
-    try {
-      payloads = await this.citoRequest(() =>
-        this.fetcher.fetchAllRounds(job.boutId),
-      );
-    } catch (error) {
-      if (error instanceof TerminalRoundJobError) throw error;
-      const terminal = terminalCitoError(error);
-      if (terminal !== undefined) throw terminal;
-      if (error instanceof CitoRoundStatsRequestError) throw error;
-      throw new TerminalRoundJobError(
-        `Cito reconciliation failed: ${errorText(error)}`,
-      );
-    }
-
-    for (const payload of payloads) {
-      if (
-        payload.boutId === job.boutId &&
-        payload.round >= 1 &&
-        payload.round <= job.round &&
-        completePayload(payload) !== undefined
-      ) {
-        await this.observePayload(payload);
-      }
-    }
-  }
-
-  private citoRequest<Result>(
-    request: () => Promise<Result>,
-  ): Promise<Result> {
-    let result: Result | undefined;
-    const operation = this.requestQueue.then(async () => {
-      if (!(await this.quota.tryAcquire("cito"))) {
-        throw new TerminalRoundJobError(
-          "Cito quota exhausted; request was not attempted",
-        );
-      }
-      result = await request();
-    });
-    this.requestQueue = operation.then(
-      () => undefined,
-      () => undefined,
-    );
-
-    return operation.then(() => result as Result);
-  }
-
-  private async observePayload(
-    payload: CitoRoundStatsPayload,
-  ): Promise<void> {
-    const complete = completePayload(payload);
-    if (complete === undefined || payload.boutId === undefined) return;
-    const boutId = payload.boutId;
-
-    await this.enqueueState(async () => {
-      const key = roundKey(boutId, payload.round);
-      const previous = this.stats.get(key);
-      const observedAt = new Date(this.clock.now()).toISOString();
-      const hash = payloadHash(complete);
-      const provisional = !this.confirmedRounds.has(key);
-      const next: RoundStatsRecord = {
-        boutId,
-        round: payload.round,
-        fighterA: complete.fighterA,
-        fighterB: complete.fighterB,
-        provisional,
-        revision:
-          previous === undefined
-            ? 1
-            : previous.payloadHash === hash
-              ? previous.revision
-              : previous.revision + 1,
-        payloadHash: hash,
-        ...(payload.sourceUpdatedAt === undefined
-          ? previous?.sourceUpdatedAt === undefined
-            ? {}
-            : { sourceUpdatedAt: previous.sourceUpdatedAt }
-          : { sourceUpdatedAt: payload.sourceUpdatedAt }),
-        firstObservedAt:
-          previous?.firstObservedAt ?? observedAt,
-        lastObservedAt: observedAt,
-      };
-
-      this.metrics.recordPayload(
-        "cito",
-        next.sourceUpdatedAt,
-        observedAt,
-      );
-      const boundary = this.unified.get(key);
-      if (boundary !== undefined) {
-        this.metrics.set(
-          "round_stats_availability_delay_ms",
-          "cito",
-          Math.max(
-            0,
-            Date.parse(observedAt) -
-              Date.parse(boundary.detectedEndedAt),
-          ),
-          {
-            ...(next.sourceUpdatedAt === undefined
-              ? {}
-              : { sourceTimestamp: next.sourceUpdatedAt }),
-            localTimestamp: observedAt,
-          },
-        );
-      }
-      if (
-        previous !== undefined &&
-        previous.payloadHash !== next.payloadHash
-      ) {
-        this.metrics.increment("revisions_total", "cito", 1, {
-          ...(next.sourceUpdatedAt === undefined
-            ? {}
-            : { sourceTimestamp: next.sourceUpdatedAt }),
-          localTimestamp: observedAt,
-        });
-      }
-      await this.persistStats(next);
-      await this.updateUnifiedStats(next);
-    });
-  }
-
-  private async confirmExistingStats(
-    boutId: string,
-    round: number,
-  ): Promise<void> {
-    await this.enqueueState(async () => {
-      const key = roundKey(boutId, round);
-      const previous = this.stats.get(key);
-      if (previous === undefined || !previous.provisional) return;
-
-      const confirmed: RoundStatsRecord = {
-        ...copyRoundStats(previous),
-        provisional: false,
-      };
-      await this.persistStats(confirmed);
-    });
-  }
-
-  private async persistStats(record: RoundStatsRecord): Promise<void> {
-    const stored = copyRoundStats(record);
-    await this.storage.append(ROUND_STATS_STORAGE_STREAM, {
-      version: 1,
-      record: stored,
-    } satisfies PersistedRoundStats);
-    const key = roundKey(stored.boutId, stored.round);
-    const previous = this.stats.get(key);
-    this.stats.set(key, stored);
-
-    if (
-      previous === undefined ||
-      previous.payloadHash !== stored.payloadHash
-    ) {
-      const history = this.histories.get(key) ?? [];
-      history.push(stored);
-      this.histories.set(key, history);
-    }
   }
 
   private async updateUnifiedBoundary(
@@ -1234,12 +753,11 @@ export class RoundStatsPipeline {
         return;
       }
 
-      const stats = this.stats.get(key);
       const espnStats =
         this.liveEspnStats.get(key) ?? previous?.espnStats;
       // Lifecycle confirmation and stats completeness are independent. A
       // confirmed ESPN period transition has a real post-round market
-      // boundary even while Cito/ESPN round stats are still arriving; marking
+      // boundary even while ESPN round stats are still arriving; marking
       // that unified record provisional hid its already-persisted odds in the
       // FIGHT menu.
       const provisional = event.type === "PROVISIONAL_ROUND_ENDED";
@@ -1248,9 +766,6 @@ export class RoundStatsPipeline {
         round: event.round,
         detectedEndedAt: event.detectedAt,
         endingSignal: signal,
-        ...(stats === undefined
-          ? {}
-          : { citoStats: copyRoundStats(stats) }),
         ...(espnStats === undefined
           ? {}
           : { espnStats: copyEspnStats(espnStats) }),
@@ -1293,33 +808,6 @@ export class RoundStatsPipeline {
       }
       await this.persistUnified(next);
     });
-  }
-
-  private async updateUnifiedStats(
-    stats: RoundStatsRecord,
-  ): Promise<void> {
-    const key = roundKey(stats.boutId, stats.round);
-    const previous = this.unified.get(key);
-    if (previous === undefined) return;
-
-    // The unified record describes the round boundary. Individual Cito stats
-    // keep `stats.provisional`; they must never hide odds for a boundary ESPN
-    // has already confirmed.
-    const provisional =
-      previous.endingSignal === "clock_zero_provisional";
-    const next: UnifiedRoundRecord = {
-      ...copyUnified(previous),
-      citoStats: copyRoundStats(stats),
-      provisional,
-      ...(!provisional
-        ? {
-            finalizedAt:
-              previous.finalizedAt ??
-              new Date(this.clock.now()).toISOString(),
-          }
-        : {}),
-    };
-    await this.persistUnified(next);
   }
 
   private async persistUnified(

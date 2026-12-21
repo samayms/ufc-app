@@ -5,9 +5,7 @@ import { FightLifecycleMachine } from "./lifecycle.ts";
 import {
   boutLifecycleEntry,
   createFixtureLifecycleProvider,
-  createLiveCitoLifecycleProvider,
   createLiveEspnLifecycleProvider,
-  DEFAULT_ESPN_FAILURE_THRESHOLD,
   LifecycleDriver,
   type LifecycleDriverClock,
   type LifecycleDriverTimer,
@@ -170,7 +168,6 @@ describe("LifecycleDriver", () => {
       machine,
       espnProvider: wrapped,
       espnPollingMs: 5_000,
-      citoPollingMs: 15_000,
       clock: time,
       timer: time,
     });
@@ -267,7 +264,6 @@ describe("LifecycleDriver", () => {
       machine,
       espnProvider,
       espnPollingMs: 5_000,
-      citoPollingMs: 15_000,
       clock: time,
       timer: time,
     });
@@ -336,7 +332,6 @@ describe("LifecycleDriver", () => {
       machine,
       espnProvider,
       espnPollingMs: 5_000,
-      citoPollingMs: 15_000,
       clock: time,
       timer: time,
       onObservations: (observations) => {
@@ -428,12 +423,11 @@ describe("LifecycleDriver", () => {
     await driver.close();
   });
 
-  it("switches to the Cito fallback after consecutive ESPN failures and switches back on recovery", async () => {
+  it("counts consecutive ESPN failures at the ESPN cadence and resets them on recovery", async () => {
     const { machine } = await createMachine();
     const time = new ManualDriverTime();
     let espnShouldFail = true;
     const espnCalls: number[] = [];
-    const citoCalls: number[] = [];
 
     const espnProvider: LifecycleObservationProvider = {
       fetchObservations: async (now) => {
@@ -442,85 +436,37 @@ describe("LifecycleDriver", () => {
         return [observationInput(time)];
       },
     };
-    const citoProvider: LifecycleObservationProvider = {
-      fetchObservations: async (now) => {
-        citoCalls.push(now);
-        return [observationInput(time, { clockSeconds: 200 })];
-      },
-    };
 
     const driver = new LifecycleDriver({
       machine,
       espnProvider,
-      citoProvider,
       espnPollingMs: 5_000,
-      citoPollingMs: 15_000,
-      espnFailureThreshold: 3,
       clock: time,
       timer: time,
     });
 
-    await driver.start(); // failure 1
-    expect(driver.getActiveSource()).toBe("espn");
+    await driver.start();
     expect(driver.getConsecutiveEspnFailures()).toBe(1);
-    expect(citoCalls).toHaveLength(0);
 
-    time.advance(5_000);
-    await driver.idle(); // failure 2
-    expect(driver.getConsecutiveEspnFailures()).toBe(2);
-    expect(citoCalls).toHaveLength(0);
-
-    time.advance(5_000);
-    await driver.idle(); // failure 3 -> threshold reached, Cito engaged
-    expect(driver.getConsecutiveEspnFailures()).toBe(3);
-    expect(driver.getActiveSource()).toBe("cito");
-    expect(citoCalls).toHaveLength(1);
-    expect(espnCalls).toHaveLength(3);
-
-    // Cadence is now citoPollingMs (15s); a 5s advance should not yet poll.
     time.advance(5_000);
     await driver.idle();
-    expect(espnCalls).toHaveLength(3);
-    expect(citoCalls).toHaveLength(1);
+    expect(driver.getConsecutiveEspnFailures()).toBe(2);
 
-    time.advance(10_000);
-    await driver.idle(); // still failing -> another Cito cycle
-    expect(espnCalls).toHaveLength(4);
-    expect(citoCalls).toHaveLength(2);
-    expect(driver.getActiveSource()).toBe("cito");
+    time.advance(5_000);
+    await driver.idle();
+    expect(driver.getConsecutiveEspnFailures()).toBe(3);
+    expect(espnCalls).toHaveLength(3);
 
     espnShouldFail = false;
-    time.advance(15_000);
-    await driver.idle(); // ESPN recovers
-    expect(driver.getActiveSource()).toBe("espn");
-    expect(driver.getConsecutiveEspnFailures()).toBe(0);
-    expect(citoCalls).toHaveLength(2);
-
-    // Cadence is back to espnPollingMs (5s).
     time.advance(5_000);
     await driver.idle();
-    expect(espnCalls).toHaveLength(6);
+    expect(driver.getConsecutiveEspnFailures()).toBe(0);
+    expect(espnCalls).toHaveLength(4);
 
     await driver.close();
   });
 
-  it("defaults the ESPN failure threshold to 3", async () => {
-    const { machine } = await createMachine();
-    const time = new ManualDriverTime();
-    const driver = new LifecycleDriver({
-      machine,
-      espnProvider: { fetchObservations: async () => [] },
-      espnPollingMs: 5_000,
-      citoPollingMs: 15_000,
-      clock: time,
-      timer: time,
-    });
-
-    expect(DEFAULT_ESPN_FAILURE_THRESHOLD).toBe(3);
-    await driver.close();
-  });
-
-  it("rejects non-positive polling intervals and thresholds", async () => {
+  it("rejects non-positive polling intervals", async () => {
     const { machine } = await createMachine();
     const espnProvider: LifecycleObservationProvider = {
       fetchObservations: async () => [],
@@ -532,28 +478,8 @@ describe("LifecycleDriver", () => {
           machine,
           espnProvider,
           espnPollingMs: 0,
-          citoPollingMs: 15_000,
         }),
     ).toThrow(/espnPollingMs/);
-    expect(
-      () =>
-        new LifecycleDriver({
-          machine,
-          espnProvider,
-          espnPollingMs: 5_000,
-          citoPollingMs: -1,
-        }),
-    ).toThrow(/citoPollingMs/);
-    expect(
-      () =>
-        new LifecycleDriver({
-          machine,
-          espnProvider,
-          espnPollingMs: 5_000,
-          citoPollingMs: 15_000,
-          espnFailureThreshold: 0,
-        }),
-    ).toThrow(/espnFailureThreshold/);
   });
 });
 
@@ -572,44 +498,6 @@ describe("live lifecycle provider construction (fail-closed)", () => {
         { mode: "live" },
         "600051234",
         () => [],
-      ),
-    ).not.toThrow();
-  });
-
-  it("createLiveCitoLifecycleProvider requires DATA_MODE=live, CITO_API_KEY, and a base URL", () => {
-    expect(() =>
-      createLiveCitoLifecycleProvider(
-        { mode: "fixture" },
-        "ufc-fixture-night",
-        () => [],
-        { baseUrl: "https://cito.example.invalid" },
-      ),
-    ).toThrow(/DATA_MODE=live/);
-
-    expect(() =>
-      createLiveCitoLifecycleProvider(
-        { mode: "live", credentials: {} },
-        "ufc-fixture-night",
-        () => [],
-        { baseUrl: "https://cito.example.invalid" },
-      ),
-    ).toThrow(/CITO_API_KEY/);
-
-    expect(() =>
-      createLiveCitoLifecycleProvider(
-        { mode: "live", credentials: { CITO_API_KEY: "secret" } },
-        "ufc-fixture-night",
-        () => [],
-        { baseUrl: "" },
-      ),
-    ).toThrow(/base URL/);
-
-    expect(() =>
-      createLiveCitoLifecycleProvider(
-        { mode: "live", credentials: { CITO_API_KEY: "secret" } },
-        "ufc-fixture-night",
-        () => [],
-        { baseUrl: "https://cito.example.invalid" },
       ),
     ).not.toThrow();
   });

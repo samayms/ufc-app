@@ -91,7 +91,7 @@ describe("dashboard state surfaces", () => {
     ).toBe(false);
   });
 
-  it("ignores market/commentary sources idling and only reacts to the round-data sources (espn/cito)", async () => {
+  it("ignores market/commentary sources idling and only reacts to the round-data sources (espn)", async () => {
     // A quiet sportsbook or a commentary lull between rounds is normal, not
     // a round-data outage — flagging on it made the "stale snapshot" notice
     // fire constantly even while ESPN itself was polling fine.

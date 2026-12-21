@@ -25,7 +25,7 @@ class TestClock implements QuotaClock {
 }
 
 const policies = {
-  cito: { perMinute: 9, perHour: 20, perDay: 30 },
+  "stats-source": { perMinute: 9, perHour: 20, perDay: 30 },
 };
 
 describe("RollingQuotaGuard", () => {
@@ -37,29 +37,29 @@ describe("RollingQuotaGuard", () => {
       clock,
     });
 
-    await expect(guard.tryAcquire("cito")).resolves.toBe(true);
-    expect(await guard.remaining("cito")).toEqual({
+    await expect(guard.tryAcquire("stats-source")).resolves.toBe(true);
+    expect(await guard.remaining("stats-source")).toEqual({
       minute: 8,
       hour: 19,
       day: 29,
     });
 
     clock.advance(60_000);
-    expect(await guard.remaining("cito")).toEqual({
+    expect(await guard.remaining("stats-source")).toEqual({
       minute: 9,
       hour: 19,
       day: 29,
     });
 
     clock.advance(59 * 60_000);
-    expect(await guard.remaining("cito")).toEqual({
+    expect(await guard.remaining("stats-source")).toEqual({
       minute: 9,
       hour: 20,
       day: 29,
     });
 
     clock.advance(23 * 60 * 60_000);
-    expect(await guard.remaining("cito")).toEqual({
+    expect(await guard.remaining("stats-source")).toEqual({
       minute: 9,
       hour: 20,
       day: 30,
@@ -75,8 +75,8 @@ describe("RollingQuotaGuard", () => {
       clock,
     });
 
-    await first.tryAcquire("cito");
-    await first.tryAcquire("cito");
+    await first.tryAcquire("stats-source");
+    await first.tryAcquire("stats-source");
 
     const restored = await RollingQuotaGuard.create({
       storage,
@@ -84,20 +84,20 @@ describe("RollingQuotaGuard", () => {
       clock,
     });
 
-    expect(await restored.remaining("cito")).toEqual({
+    expect(await restored.remaining("stats-source")).toEqual({
       minute: 7,
       hour: 18,
       day: 28,
     });
     await expect(
-      restored.isRemainingAtOrBelow("cito", "hour", 18),
+      restored.isRemainingAtOrBelow("stats-source", "hour", 18),
     ).resolves.toBe(true);
     await expect(
-      restored.hasRemaining("cito", "day", 29),
+      restored.hasRemaining("stats-source", "day", 29),
     ).resolves.toBe(false);
   });
 
-  it("atomically keeps Cito below ten serialized acquisitions per minute", async () => {
+  it("atomically keeps a source below ten serialized acquisitions per minute", async () => {
     const guard = await RollingQuotaGuard.create({
       storage: new MemoryStorage(),
       policies,
@@ -105,11 +105,11 @@ describe("RollingQuotaGuard", () => {
     });
 
     const acquisitions = await Promise.all(
-      Array.from({ length: 12 }, () => guard.tryAcquire("cito")),
+      Array.from({ length: 12 }, () => guard.tryAcquire("stats-source")),
     );
 
     expect(acquisitions.filter(Boolean)).toHaveLength(9);
-    expect(await guard.remaining("cito")).toMatchObject({ minute: 0 });
+    expect(await guard.remaining("stats-source")).toMatchObject({ minute: 0 });
   });
 
   it("persists Odds-API.io hourly and daily soft-cap usage across restart", async () => {

@@ -1,9 +1,6 @@
 import type { Bout, BoutResult } from "../src/schema.ts";
 import type { SourceConfig } from "../src/sources/contract.ts";
 import {
-  createLiveCitoLifecycleFetcher,
-} from "../src/sources/cito.ts";
-import {
   createLiveEspnLifecycleFetcher,
   type EspnCumulativeStats,
 } from "../src/sources/espn.ts";
@@ -12,10 +9,7 @@ import { NOOP_METRICS, type Metrics } from "./health.ts";
 import type {
   FightLifecycleMachine,
   FightLifecycleObservation,
-  LifecycleSource,
 } from "./lifecycle.ts";
-
-export const DEFAULT_ESPN_FAILURE_THRESHOLD = 3;
 
 export type LifecycleObservationInput = Omit<
   FightLifecycleObservation,
@@ -24,9 +18,8 @@ export type LifecycleObservationInput = Omit<
 
 /**
  * Per-cycle source of lifecycle observations. Implementations stamp every
- * bout they know about; the driver tags the result with whichever source
- * (ESPN or Cito) actually produced it before handing it to
- * FightLifecycleMachine.observe().
+ * bout they know about; the driver tags the result with its source (ESPN)
+ * before handing it to FightLifecycleMachine.observe().
  */
 export interface LifecycleObservationProvider {
   fetchObservations(
@@ -79,7 +72,7 @@ function defaultDriverTimer(): LifecycleDriverTimer {
  * Adapts a raw per-external-id scoreboard/live-state fetcher into a
  * LifecycleObservationProvider by resolving each entry's external id to an
  * internal bout id and stamping receivedAt from the injected clock. Shared
- * by the fixture provider and both live providers below.
+ * by the fixture provider and the live provider below.
  */
 function createScoreboardObservationProvider(options: {
   fetcher: LifecycleScoreboardFetcher;
@@ -178,18 +171,6 @@ export function createFixtureLifecycleProvider(
   });
 }
 
-function resolveByExternalRef(
-  getBouts: () => readonly Bout[],
-  source: LifecycleSource,
-): (externalId: string) => string | undefined {
-  return (externalId) =>
-    getBouts().find((bout) =>
-      bout.externalRefs.some(
-        (ref) => ref.source === source && ref.id === externalId,
-      ),
-    )?.id;
-}
-
 /** Live ESPN provider. Fails closed unless DATA_MODE=live (see createLiveEspnLifecycleFetcher). */
 export function createLiveEspnLifecycleProvider(
   config: SourceConfig,
@@ -201,54 +182,29 @@ export function createLiveEspnLifecycleProvider(
 
   return createScoreboardObservationProvider({
     fetcher: { fetchEntries: () => fetcher.fetchLifecycle(eventExternalId) },
-    resolveBoutId: resolveByExternalRef(getBouts, "espn"),
+    resolveBoutId: (externalId) =>
+      getBouts().find((bout) =>
+        bout.externalRefs.some(
+          (ref) => ref.source === "espn" && ref.id === externalId,
+        ),
+      )?.id,
     ...(options?.clock === undefined ? {} : { clock: options.clock }),
-  });
-}
-
-/** Live Cito fallback provider. Fails closed unless DATA_MODE=live and CITO_API_KEY + baseUrl are present. */
-export function createLiveCitoLifecycleProvider(
-  config: SourceConfig,
-  eventExternalId: string,
-  getBouts: () => readonly Bout[],
-  options: {
-    baseUrl: string;
-    fetchImpl?: typeof fetch;
-    clock?: LifecycleDriverClock;
-  },
-): LifecycleObservationProvider {
-  const fetcher = createLiveCitoLifecycleFetcher(config, {
-    baseUrl: options.baseUrl,
-    ...(options.fetchImpl === undefined
-      ? {}
-      : { fetchImpl: options.fetchImpl }),
-  });
-
-  return createScoreboardObservationProvider({
-    fetcher: { fetchEntries: () => fetcher.fetchLifecycle(eventExternalId) },
-    resolveBoutId: resolveByExternalRef(getBouts, "cito"),
-    ...(options.clock === undefined ? {} : { clock: options.clock }),
   });
 }
 
 export interface LifecycleDriverOptions {
   machine: Pick<FightLifecycleMachine, "observe">;
   espnProvider: LifecycleObservationProvider;
-  citoProvider?: LifecycleObservationProvider;
   espnPollingMs: number;
-  citoPollingMs?: number;
   /**
    * When set, ESPN's own polling interval switches to a tiered schedule
    * (6a/6p ET on non-event days, 60s on the event's calendar day before it
    * goes live, 1s once any bout is in progress, stopped once every bout is
-   * completed) instead of the flat `espnPollingMs` above. The Cito fallback
-   * path is unaffected — it always uses `citoPollingMs`. Omit to keep the
+   * completed) instead of the flat `espnPollingMs` above. Omit to keep the
    * flat-interval behavior (e.g. for fixture mode, where there's no real
    * "event day" to schedule around).
    */
   eventStartsAt?: string;
-  /** Consecutive ESPN failures before switching to the Cito provider. Default 3. */
-  espnFailureThreshold?: number;
   clock?: LifecycleDriverClock;
   timer?: LifecycleDriverTimer;
   metrics?: Metrics;
@@ -264,30 +220,20 @@ export interface LifecycleDriverOptions {
 
 /**
  * Owns a poll loop that feeds per-bout lifecycle observations into
- * FightLifecycleMachine.observe(). ESPN is always attempted first (both as
- * the normal path and as a recovery probe while in Cito fallback); after
- * `espnFailureThreshold` consecutive ESPN failures, the Cito provider is
- * consulted for that cycle and subsequent polls run at citoPollingMs until
- * ESPN succeeds again.
+ * FightLifecycleMachine.observe().
  */
 export class LifecycleDriver {
   private readonly machine: Pick<FightLifecycleMachine, "observe">;
 
   private readonly espnProvider: LifecycleObservationProvider;
 
-  private readonly citoProvider: LifecycleObservationProvider | undefined;
-
   private readonly espnPollingMs: number;
-
-  private readonly citoPollingMs: number;
 
   private readonly eventStartsAt: Date | undefined;
 
   private eventInProgress = false;
 
   private eventCompleted = false;
-
-  private readonly espnFailureThreshold: number;
 
   private readonly clock: LifecycleDriverClock;
 
@@ -298,8 +244,6 @@ export class LifecycleDriver {
   private readonly onObservations:
     | LifecycleDriverOptions["onObservations"]
     | undefined;
-
-  private activeSource: LifecycleSource = "espn";
 
   private consecutiveEspnFailures = 0;
 
@@ -320,38 +264,18 @@ export class LifecycleDriver {
         "lifecycle driver espnPollingMs must be a positive number",
       );
     }
-    if (options.citoPollingMs !== undefined &&
-      (!Number.isFinite(options.citoPollingMs) || options.citoPollingMs <= 0)) {
-      throw new TypeError(
-        "lifecycle driver citoPollingMs must be a positive number",
-      );
-    }
-    const threshold =
-      options.espnFailureThreshold ?? DEFAULT_ESPN_FAILURE_THRESHOLD;
-    if (!Number.isInteger(threshold) || threshold < 1) {
-      throw new TypeError(
-        "lifecycle driver espnFailureThreshold must be a positive integer",
-      );
-    }
 
     this.machine = options.machine;
     this.espnProvider = options.espnProvider;
-    this.citoProvider = options.citoProvider;
     this.espnPollingMs = options.espnPollingMs;
-    this.citoPollingMs = options.citoPollingMs ?? options.espnPollingMs;
     this.eventStartsAt =
       options.eventStartsAt === undefined
         ? undefined
         : new Date(options.eventStartsAt);
-    this.espnFailureThreshold = threshold;
     this.clock = options.clock ?? defaultDriverClock();
     this.timer = options.timer ?? defaultDriverTimer();
     this.metrics = options.metrics ?? NOOP_METRICS;
     this.onObservations = options.onObservations;
-  }
-
-  getActiveSource(): LifecycleSource {
-    return this.activeSource;
   }
 
   getConsecutiveEspnFailures(): number {
@@ -399,42 +323,24 @@ export class LifecycleDriver {
 
     const now = this.clock.now();
     let observations: readonly LifecycleObservationInput[] | undefined;
-    let usedSource: LifecycleSource | undefined;
 
     try {
       observations = await this.espnProvider.fetchObservations(now);
-      usedSource = "espn";
       this.consecutiveEspnFailures = 0;
-      this.activeSource = "espn";
     } catch {
       this.consecutiveEspnFailures += 1;
       this.metrics.increment("source_errors_total", "espn", 1, {
         localTimestamp: new Date(now).toISOString(),
       });
-
-      if (
-        this.consecutiveEspnFailures >= this.espnFailureThreshold &&
-        this.citoProvider !== undefined
-      ) {
-        this.activeSource = "cito";
-        try {
-          observations = await this.citoProvider.fetchObservations(now);
-          usedSource = "cito";
-        } catch {
-          this.metrics.increment("source_errors_total", "cito", 1, {
-            localTimestamp: new Date(now).toISOString(),
-          });
-        }
-      }
     }
 
-    if (observations !== undefined && usedSource !== undefined) {
+    if (observations !== undefined) {
       const taggedObservations = observations.map((input) => ({
         ...input,
-        source: usedSource,
+        source: "espn" as const,
       }));
       for (const input of observations) {
-        await this.machine.observe({ ...input, source: usedSource });
+        await this.machine.observe({ ...input, source: "espn" as const });
       }
 
       if (observations.length > 0) {
@@ -468,9 +374,7 @@ export class LifecycleDriver {
     if (this.closed) return;
 
     let delayMs: number | null;
-    if (this.activeSource === "cito") {
-      delayMs = this.citoPollingMs;
-    } else if (this.eventStartsAt === undefined) {
+    if (this.eventStartsAt === undefined) {
       delayMs = this.espnPollingMs;
     } else {
       delayMs = espnPollDelayMs({

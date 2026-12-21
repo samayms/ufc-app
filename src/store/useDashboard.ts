@@ -8,7 +8,6 @@ import { useEffect, useState } from "react";
 import type { BoutView, DashboardState, OddsSnapshot } from "../schema.ts";
 import { marketMovesForBout } from "../lib/oddsMath.ts";
 import type { SourceConfig } from "../sources/contract.ts";
-import { createCitoSource } from "../sources/cito.ts";
 import { createEspnSource } from "../sources/espn.ts";
 import { createKalshiSource } from "../sources/kalshi.ts";
 import { createOddsApiSource } from "../sources/oddsapi.ts";
@@ -45,7 +44,6 @@ export async function assembleDashboard(): Promise<DashboardState> {
   const sherdog = createSherdogSource(config);
   const kalshi = createKalshiSource(config);
   const espn = createEspnSource(config);
-  const cito = createCitoSource(config);
 
   const boutViews: Record<string, BoutView> = {};
   await Promise.all(
@@ -56,7 +54,6 @@ export async function assembleDashboard(): Promise<DashboardState> {
         kalshiSnap,
         sherdogRounds,
         espnRounds,
-        citoRounds,
         kalshiTicks,
         pmTicks,
         bookTicks,
@@ -66,7 +63,6 @@ export async function assembleDashboard(): Promise<DashboardState> {
         kalshi.getOddsSnapshot(bout),
         sherdog.getRoundUpdates(bout),
         espn.getRoundUpdates(bout),
-        cito.getRoundUpdates(bout),
         kalshi.getTickHistory(bout.id),
         polymarket.getTickHistory(bout.id),
         oddsApi.getTickHistory(bout.id),
@@ -100,7 +96,6 @@ export async function assembleDashboard(): Promise<DashboardState> {
       const rounds: BoutView["rounds"] = {};
       if (sherdogRounds.length) rounds.sherdog = sherdogRounds;
       if (espnRounds.length) rounds.espn = espnRounds;
-      if (citoRounds.length) rounds.cito = citoRounds;
 
       boutViews[bout.id] = {
         bout,
@@ -170,12 +165,11 @@ function applyLiveDemo(state: DashboardState): DashboardState {
 }
 
 // The only sources that back "completed-round data" (the thing the stale
-// notice claims to be substituting a cached copy of) are ESPN and its Cito
-// fallback. Market sources (kalshi/polymarket/odds-api-io/the-odds-api) and
+// notice claims to be substituting a cached copy of) is ESPN. Market sources (kalshi/polymarket/odds-api-io/the-odds-api) and
 // commentary sources (sherdog/x) idle normally — a quiet betting market or a
 // commentary lull between rounds is not a round-data outage, so their
 // freshness must not flip this flag.
-const ROUND_DATA_HEALTH_SOURCES = ["espn", "cito"] as const;
+const ROUND_DATA_HEALTH_SOURCES = ["espn"] as const;
 
 export function collectorSnapshotIsStale(
   snapshot: CollectorSnapshot,

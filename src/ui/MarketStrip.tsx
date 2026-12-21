@@ -26,7 +26,7 @@ export function MarketStrip({
   /**
    * Settled result overrides only this compact current display. Pass
    * "pending" once the bout is final but the winner hasn't been confirmed
-   * yet (e.g. ESPN/Cito flipped to "post" before the decision/method
+   * yet (e.g. ESPN flipped to "post" before the decision/method
    * landed) — otherwise this falls through to `probs` below and renders a
    * stale pre-finish market snapshot as if it were still live and current,
    * which is exactly the bug this guards against.

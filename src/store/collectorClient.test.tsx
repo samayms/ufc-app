@@ -86,31 +86,6 @@ function roundRecord(
     endingSignal: provisional
       ? "clock_zero_provisional"
       : "period_transition",
-    citoStats: {
-      boutId: "bout-main",
-      round: 2,
-      fighterA: {
-        significantStrikes: revision === 1 ? 40 : 42,
-        totalStrikes: 52,
-        takedowns: 1,
-        takedownsAttempted: 3,
-        controlTimeSeconds: 48,
-        knockdowns: 0,
-      },
-      fighterB: {
-        significantStrikes: 31,
-        totalStrikes: 46,
-        takedowns: 0,
-        takedownsAttempted: 1,
-        controlTimeSeconds: 17,
-        knockdowns: 0,
-      },
-      provisional,
-      revision,
-      sourceUpdatedAt: "2026-07-28T01:02:00Z",
-      firstObservedAt: "2026-07-28T01:02:04Z",
-      lastObservedAt: `2026-07-28T01:02:0${revision + 3}Z`,
-    },
     espnStats: {
       boutId: "bout-main",
       round: 2,
@@ -255,8 +230,8 @@ describe("collector browser client", () => {
           state: fixture,
           boutMappings: [],
           health: {
-            cito: {
-              source: "cito",
+            espn: {
+              source: "espn",
               status: "healthy",
               fresh: true,
               checkedAt: "2026-07-28T00:59:59Z",
@@ -286,11 +261,6 @@ describe("collector browser client", () => {
         ?.stats?.red?.significantStrikesLanded,
     ).toBe(13);
     expect(
-      bootstrapped.dashboard?.boutViews["bout-main"]?.rounds.cito
-        ?.find((update) => update.round === 2)
-        ?.stats?.red?.significantStrikes,
-    ).toBe(40);
-    expect(
       bootstrapped.dashboard?.boutViews["bout-main"]?.rounds.sherdog
         ?.find((update) => update.round === 2)?.summary,
     ).toBe("Collector-delivered commentary.");
@@ -301,7 +271,6 @@ describe("collector browser client", () => {
       getCollectorRoundDelivery(bootstrapped, "bout-main", 2),
     ).toMatchObject({
       provisional: true,
-      revision: 1,
     });
 
     events?.emit("update", {
@@ -315,7 +284,7 @@ describe("collector browser client", () => {
       },
     });
     events?.emit("health", {
-      source: "cito",
+      source: "espn",
       status: "stale",
       fresh: false,
       checkedAt: "2026-07-28T01:03:00Z",
@@ -325,15 +294,15 @@ describe("collector browser client", () => {
 
     const snapshot = client.getSnapshot();
     const bout = snapshot.dashboard?.boutViews["bout-main"];
-    const round = bout?.rounds.cito?.find((update) => update.round === 2);
+    const round = bout?.rounds.espn?.find((update) => update.round === 2);
 
     expect(snapshot.connection).toBe("connected");
     expect(bout?.bout).toMatchObject({
       status: "between-rounds",
       currentRound: 2,
     });
-    expect(round?.stats?.red?.significantStrikes).toBe(40);
-    expect(snapshot.health.cito).toMatchObject({
+    expect(round?.stats?.red?.significantStrikesLanded).toBe(13);
+    expect(snapshot.health.espn).toMatchObject({
       status: "stale",
       fresh: false,
     });
@@ -348,10 +317,9 @@ describe("collector browser client", () => {
       2,
     );
     expect(provisional).toMatchObject({
-      source: "Cito",
-      stale: true,
+      source: "collector lifecycle",
+      stale: false,
       provisional: true,
-      revision: 1,
     });
 
     events?.emit("update", {
@@ -363,14 +331,14 @@ describe("collector browser client", () => {
       "bout-main",
       2,
     );
-    expect(finalized).toMatchObject({ provisional: false, revision: 2 });
+    expect(finalized).toMatchObject({ provisional: false });
     expect(
       client
         .getSnapshot()
         .dashboard?.boutViews["bout-main"]
-        ?.rounds.cito?.find((update) => update.round === 2)
-        ?.stats?.red?.significantStrikes,
-    ).toBe(42);
+        ?.rounds.espn?.find((update) => update.round === 2)
+        ?.stats?.red?.significantStrikesLanded,
+    ).toBe(13);
     client.close();
     expect(events?.closed).toBe(true);
   });
@@ -524,7 +492,7 @@ describe("collector browser client", () => {
     for (const listener of visibilityListeners) listener();
     clockMs += 5_000;
     firstEventSource?.emit("health", {
-      source: "cito",
+      source: "espn",
       status: "healthy",
       fresh: true,
       checkedAt: new Date(clockMs).toISOString(),
@@ -1417,11 +1385,5 @@ describe("shouldAdoptClockSync", () => {
     const existing = sync({ clockSeconds: undefined });
     const candidate = sync({ clockSeconds: 150 });
     expect(shouldAdoptClockSync(existing, candidate)).toBe(true);
-  });
-
-  it("never gives Cito authority over the live clock", () => {
-    const cito = sync({ source: "cito", clockSeconds: 150 });
-    expect(shouldAdoptClockSync(undefined, cito)).toBe(false);
-    expect(shouldAdoptClockSync(sync(), cito)).toBe(false);
   });
 });

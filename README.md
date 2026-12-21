@@ -171,11 +171,10 @@ Other lifecycle driver settings:
 | Setting | Default |
 | --- | --- |
 | `LIFECYCLE_DRIVER_ENABLED` | `true` in live mode, `false` in fixture mode |
-| `LIFECYCLE_ESPN_FAILURE_THRESHOLD` | `3` |
 
-The real collector uses ESPN exclusively for live lifecycle and fight stats;
-it does not construct or poll a Cito client. ESPN's scoreboard path and core
-competitor-stat paths are covered by captured-shape parser tests.
+The real collector uses ESPN exclusively for live lifecycle and fight stats.
+ESPN's scoreboard path and core competitor-stat paths are covered by
+captured-shape parser tests.
 
 ## Keep it running with tmux
 

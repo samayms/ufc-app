@@ -31,7 +31,7 @@ export interface SourceConfig {
   credentials?: Record<string, string>;
 }
 
-/** ESPN, Cito: event structure, results, and (post-round) fight state. */
+/** ESPN: event structure, results, and (post-round) fight state. */
 export interface FightDataSource {
   /** The event being watched; null when the source doesn't know it. */
   getEvent(ref: ExternalRef): Promise<UfcEvent | null>;
@@ -166,7 +166,7 @@ export interface TickHistorySource {
 export type OddsSourceWithHistory = OddsSource &
   Pick<TickHistorySource, "getTickHistory">;
 
-/** ESPN/Cito fighter profiles — fetch once, cache, don't re-poll. */
+/** ESPN fighter profiles — fetch once, cache, don't re-poll. */
 export interface FighterRecordSource {
   getFighter(ref: ExternalRef): Promise<Fighter | null>;
 }

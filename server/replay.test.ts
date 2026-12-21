@@ -3,14 +3,10 @@ import type {
   ServerResponse,
 } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CitoRoundStatsFetcher } from "../src/sources/cito.ts";
 import {
   createCollector,
   type Collector,
 } from "./collector.ts";
-import {
-  CITO_ROUND_STATS_JOB_TYPE,
-} from "./roundStats.ts";
 import {
   SHERDOG_ROUND_JOB_TYPE,
   type SherdogFetcher,
@@ -153,10 +149,7 @@ describe("complete deterministic fixture replay", () => {
     expect(rounds).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ provisional: true }),
-        expect.objectContaining({
-          provisional: false,
-          citoStats: expect.any(Object),
-        }),
+        expect.objectContaining({ provisional: false }),
         expect.objectContaining({
           sherdog: expect.any(Object),
           expertConsensus: expect.any(Object),
@@ -190,7 +183,6 @@ describe("complete deterministic fixture replay", () => {
       ]);
       expect(round).toMatchObject({
         provisional: false,
-        citoStats: expect.any(Object),
         sherdog: expect.any(Object),
         expertConsensus: {
           sherdog: expect.any(Object),
@@ -241,7 +233,6 @@ describe("complete deterministic fixture replay", () => {
 });
 
 async function runIsolationCase(options: {
-  roundStats?: CitoRoundStatsFetcher;
   sherdog?: SherdogFetcher;
 }): Promise<Collector> {
   const clock = new ReplayClock();
@@ -255,11 +246,6 @@ async function runIsolationCase(options: {
     roundStats: {
       clock,
       timer: clock,
-      initialDelayMs: 5,
-      retryDelayMs: 5,
-      ...(options.roundStats === undefined
-        ? {}
-        : { fetcher: options.roundStats }),
     },
     market: { clock },
     sportsbook: {
@@ -300,51 +286,7 @@ async function runIsolationCase(options: {
 }
 
 describe("round-source failure isolation", () => {
-  it("keeps Sherdog and all markets complete when Cito fails terminally", async () => {
-    const failingCito: CitoRoundStatsFetcher = {
-      async fetchRound() {
-        throw new Error("Cito fixture failure");
-      },
-      async fetchAllRounds() {
-        throw new Error("Cito fixture failure");
-      },
-    };
-    const collector = await runIsolationCase({
-      roundStats: failingCito,
-    });
-    const jobs = collector.roundStats.scheduler.getJobs();
-
-    expect(
-      jobs.find((job) => job.jobType === CITO_ROUND_STATS_JOB_TYPE),
-    ).toMatchObject({ status: "failed" });
-    expect(
-      jobs.find((job) => job.jobType === SHERDOG_ROUND_JOB_TYPE),
-    ).toMatchObject({ status: "completed" });
-    expect(
-      jobs.find((job) => job.jobType === THE_ODDS_API_ROUND_JOB_TYPE),
-    ).toMatchObject({ status: "completed" });
-    expect(
-      new Set(
-        collector.tickStore
-          .getSnapshots("bout-main", 1)
-          .map((snapshot) => snapshot.source),
-      ),
-    ).toEqual(
-      new Set([
-        "kalshi",
-        "polymarket",
-        "odds-api-io",
-        "the-odds-api",
-      ]),
-    );
-    expect(
-      collector.roundStats.getUnifiedRound("bout-main", 1),
-    ).toMatchObject({
-      sherdog: expect.any(Object),
-    });
-  });
-
-  it("keeps Cito and all markets complete when Sherdog fails terminally", async () => {
+  it("keeps all markets complete when Sherdog fails terminally", async () => {
     const failingSherdog: SherdogFetcher = {
       async fetchBout() {
         return {
@@ -363,9 +305,6 @@ describe("round-source failure isolation", () => {
       jobs.find((job) => job.jobType === SHERDOG_ROUND_JOB_TYPE),
     ).toMatchObject({ status: "failed" });
     expect(
-      jobs.find((job) => job.jobType === CITO_ROUND_STATS_JOB_TYPE),
-    ).toMatchObject({ status: "completed" });
-    expect(
       jobs.find((job) => job.jobType === THE_ODDS_API_ROUND_JOB_TYPE),
     ).toMatchObject({ status: "completed" });
     expect(
@@ -384,9 +323,7 @@ describe("round-source failure isolation", () => {
     );
     expect(
       collector.roundStats.getUnifiedRound("bout-main", 1),
-    ).toMatchObject({
-      citoStats: expect.any(Object),
-    });
+    ).toBeDefined();
     await expect(collector.review.getReviewRecords()).resolves.toMatchObject({
       parserErrors: [],
     });

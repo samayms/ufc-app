@@ -59,7 +59,6 @@ function preferredSummary(view: BoutView, round: number) {
   const ordered = [
     ...(view.rounds.sherdog ?? []),
     ...(view.rounds.espn ?? []),
-    ...(view.rounds.cito ?? []),
   ];
   const candidates = ordered.filter(
     (update) => update.round === round && update.summary,
@@ -77,7 +76,6 @@ function totalSummaryText(view: BoutView): string | undefined {
   for (const updates of [
     view.rounds.sherdog,
     view.rounds.espn,
-    view.rounds.cito,
   ]) {
     for (const update of updates ?? []) {
       if (update.summary) rounds.add(update.round);
@@ -103,11 +101,7 @@ export function FightSummary({
   collectorRounds?: readonly CollectorUnifiedRound[];
 }) {
   void eventStartsAt;
-  // ESPN is the live source. Keep Cito only as a historical fixture fallback.
-  const statSource = (view.rounds.espn ?? []).some((update) => update.stats)
-    ? view.rounds.espn ?? []
-    : view.rounds.cito ?? [];
-  const stats = updatesForSelection(statSource, selection);
+  const stats = updatesForSelection(view.rounds.espn ?? [], selection);
   const rows = STAT_ROWS.map((row) => ({
     ...row,
     red: statTotal(stats, "red", row.key, row.legacyKey),

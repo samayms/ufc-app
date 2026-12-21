@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Bout } from "../src/schema.ts";
-import type { CitoRoundStatsFetcher } from "../src/sources/cito.ts";
 import { loadFixtureEvent } from "../src/store/fixtureEvent.ts";
 import { CollectorEventBus } from "./eventBus.ts";
 import type { RoundSummarizer } from "./geminiSummarizer.ts";
@@ -59,23 +58,6 @@ const bout = loadFixtureEvent().bouts.find(
   (candidate) => candidate.id === "bout-main",
 )!;
 
-const cito: CitoRoundStatsFetcher = {
-  async fetchRound(boutId, round) {
-    const zero = {
-      significantStrikes: 0,
-      totalStrikes: 0,
-      takedowns: 0,
-      takedownsAttempted: 0,
-      controlTimeSeconds: 0,
-      knockdowns: 0,
-    };
-    return { boutId, round, fighterA: zero, fighterB: zero };
-  },
-  async fetchAllRounds() {
-    return [];
-  },
-};
-
 function html(commentary: string): string {
   return `<article><h3>Round 1</h3><p>${commentary}</p><p>Sherdog scores the round 10-9 Reyes.</p></article>`;
 }
@@ -99,7 +81,6 @@ async function setup(
   const roundStats = await RoundStatsPipeline.create({
     eventBus,
     storage,
-    fetcher: cito,
     clock: time,
     timer: time,
   });

@@ -4,7 +4,7 @@ import type { BoutResult } from "../src/schema.ts";
 import { NOOP_METRICS, type Metrics } from "./health.ts";
 import { readStorageRecords, type Storage } from "./storage.ts";
 
-export type LifecycleSource = "espn" | "cito";
+export type LifecycleSource = "espn";
 
 export interface FightLifecycleState {
   boutId: string;
@@ -39,7 +39,6 @@ export interface ProvisionalRoundSupersession {
   source: LifecycleSource;
 }
 
-export const DEFAULT_ESPN_FRESHNESS_MS = 30_000;
 export const DEFAULT_LIFECYCLE_STORAGE_STREAM = "fight-lifecycle";
 /** Bound superseded bout states without rewriting the stream on every poll. */
 const FIGHT_LIFECYCLE_COMPACTION_INTERVAL = 100;
@@ -66,7 +65,6 @@ interface ActiveProvisional {
 interface PersistedFightLifecycle {
   version: 1;
   state: FightLifecycleState;
-  activeSource: LifecycleSource;
   fightStartedEmitted: boolean;
   fightEndedEmitted: boolean;
   confirmedRounds: number[];
@@ -85,7 +83,6 @@ export interface FightLifecycleMachineOptions {
   eventBus: Pick<CollectorEventBus, "emit">;
   storage: Storage;
   storageStream?: string;
-  espnFreshnessMs?: number;
   onProvisionalSuperseded?: (
     supersession: ProvisionalRoundSupersession,
   ) => void;
@@ -161,7 +158,6 @@ function copyPersisted(
   return {
     version: 1,
     state: copyState(persisted.state),
-    activeSource: persisted.activeSource,
     fightStartedEmitted: persisted.fightStartedEmitted,
     fightEndedEmitted: persisted.fightEndedEmitted,
     confirmedRounds: [...persisted.confirmedRounds],
@@ -172,9 +168,6 @@ function copyPersisted(
       ...(persisted.sourceCursors.espn === undefined
         ? {}
         : { espn: { ...persisted.sourceCursors.espn } }),
-      ...(persisted.sourceCursors.cito === undefined
-        ? {}
-        : { cito: { ...persisted.sourceCursors.cito } }),
     },
     supersessions: persisted.supersessions.map((entry) => ({ ...entry })),
   };
@@ -186,7 +179,6 @@ function initialPersisted(
   return {
     version: 1,
     state: stateFromObservation(observation),
-    activeSource: observation.source,
     fightStartedEmitted: observation.state !== "pre",
     fightEndedEmitted: observation.completed,
     confirmedRounds:
@@ -203,21 +195,6 @@ function initialPersisted(
     },
     supersessions: [],
   };
-}
-
-function isEspnFresh(
-  persisted: PersistedFightLifecycle,
-  observation: FightLifecycleObservation,
-  espnFreshnessMs: number,
-): boolean {
-  const espn = persisted.sourceCursors.espn;
-  if (espn === undefined) return false;
-
-  return (
-    timestamp(observation.receivedAt, "receivedAt") -
-      timestamp(espn.receivedAt, "ESPN receivedAt") <=
-    espnFreshnessMs
-  );
 }
 
 function updateSourceCursor(
@@ -317,7 +294,6 @@ function transition(
   const events: CollectorEvent[] = [];
 
   next.state = stateFromObservation(observation);
-  next.activeSource = observation.source;
 
   if (
     previousState.state === "pre" &&
@@ -487,7 +463,6 @@ function isPersistedLifecycle(
   return (
     value.version === 1 &&
     isLifecycleState(value.state) &&
-    (value.activeSource === "espn" || value.activeSource === "cito") &&
     typeof value.fightStartedEmitted === "boolean" &&
     typeof value.fightEndedEmitted === "boolean" &&
     Array.isArray(value.confirmedRounds) &&
@@ -531,8 +506,6 @@ export class FightLifecycleMachine {
 
   private readonly storageStream: string;
 
-  private readonly espnFreshnessMs: number;
-
   private readonly onProvisionalSuperseded:
     | ((supersession: ProvisionalRoundSupersession) => void)
     | undefined;
@@ -550,19 +523,10 @@ export class FightLifecycleMachine {
   private persistenceQueue: Promise<void> = Promise.resolve();
 
   constructor(options: FightLifecycleMachineOptions) {
-    if (
-      !Number.isFinite(options.espnFreshnessMs ?? DEFAULT_ESPN_FRESHNESS_MS) ||
-      (options.espnFreshnessMs ?? DEFAULT_ESPN_FRESHNESS_MS) < 0
-    ) {
-      throw new TypeError("espnFreshnessMs must be a non-negative number");
-    }
-
     this.eventBus = options.eventBus;
     this.storage = options.storage;
     this.storageStream =
       options.storageStream ?? DEFAULT_LIFECYCLE_STORAGE_STREAM;
-    this.espnFreshnessMs =
-      options.espnFreshnessMs ?? DEFAULT_ESPN_FRESHNESS_MS;
     this.onProvisionalSuperseded = options.onProvisionalSuperseded;
     this.metrics = options.metrics ?? NOOP_METRICS;
   }
@@ -603,10 +567,6 @@ export class FightLifecycleMachine {
 
   getStates(): readonly FightLifecycleState[] {
     return [...this.bouts.values()].map(({ state }) => copyState(state));
-  }
-
-  getActiveSource(boutId: string): LifecycleSource | undefined {
-    return this.bouts.get(boutId)?.activeSource;
   }
 
   getSupersessionLog(
@@ -684,13 +644,6 @@ export class FightLifecycleMachine {
       cursor !== undefined &&
       timestamp(observation.receivedAt, "receivedAt") <=
         timestamp(cursor.receivedAt, "previous receivedAt")
-    ) {
-      return [];
-    }
-
-    if (
-      observation.source === "cito" &&
-      isEspnFresh(current, observation, this.espnFreshnessMs)
     ) {
       return [];
     }

@@ -10,6 +10,7 @@ import type {
   FinishMethod,
   PastBout,
   Provenance,
+  RoundStats,
   RoundUpdate,
   UfcEvent,
   WeightClass,
@@ -136,6 +137,7 @@ interface EspnRawPayload {
       };
     };
     summary?: string;
+    stats?: Partial<Record<Corner, RoundStats>>;
   }>;
   athletes?: EspnAthleteProfile[];
 }
@@ -490,6 +492,7 @@ function parseRoundUpdates(raw: EspnRawPayload, bout: Bout): RoundUpdate[] {
           boutId: bout.id,
           round: round.period,
           ...(round.summary === undefined ? {} : { summary: round.summary }),
+          ...(round.stats === undefined ? {} : { stats: round.stats }),
           provenance: provenance(raw),
         },
       ];

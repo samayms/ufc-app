@@ -2,7 +2,7 @@
  * Builds the canonical UfcEvent from src/fixtures/event.json. This is the
  * structural backbone (bouts + fighters) the dashboard renders; per-source
  * clients layer odds and round data on top of it. When live credentials
- * arrive, the ESPN/Cito clients replace this as the event source.
+ * arrive, the ESPN client replaces this as the event source.
  */
 
 import raw from "../fixtures/event.json" with { type: "json" };

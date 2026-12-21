@@ -240,8 +240,6 @@ describe("collector market transport wiring", () => {
       env: {
         DATA_MODE: "live",
         COLLECTOR_PORT: "0",
-        CITO_API_KEY: "cito-key",
-        CITO_API_BASE_URL: "https://cito.example.invalid/api/v1",
         ODDS_API_IO_KEY: "odds-io-key",
         THE_ODDS_API_KEY: "odds-api-key",
         KALSHI_API_KEY_ID: "kalshi-id",
@@ -250,13 +248,6 @@ describe("collector market transport wiring", () => {
         PRE_EVENT_POLL_ENABLED: "false",
       },
       storage: new MemoryStorage(),
-      cito: {
-        discoveryTransport: {
-          async get() {
-            return { data: [] };
-          },
-        },
-      },
       market: { transports: [] },
       sportsbook: { fetchImpl },
       stateLoader: async () => {

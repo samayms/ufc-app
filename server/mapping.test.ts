@@ -23,7 +23,6 @@ describe("BoutMappingRegistry", () => {
       internalBoutId: "bout-main",
       externalRefs: [
         { source: "espn", id: "401770001" },
-        { source: "cito", id: "cito-bout-9001" },
         {
           source: "kalshi",
           id: "KXUFCFIGHT-26JUL25REYVOL-REY",
@@ -68,13 +67,9 @@ describe("BoutMappingRegistry", () => {
     expect(registry.findInternalBoutId("espn", "401770002")).toBe(
       "bout-comain",
     );
-    expect(registry.findInternalBoutId("cito", "cito-bout-9002")).toBe(
-      "bout-comain",
-    );
     expect(registry.findInternalBoutId("espn", "missing")).toBeUndefined();
     expect(registry.getExternalRefs("bout-comain")).toEqual([
       { source: "espn", id: "401770002" },
-      { source: "cito", id: "cito-bout-9002" },
       {
         source: "odds-api-io",
         id: "oai-bout-castillo-okafor",

@@ -67,14 +67,14 @@ describe("RoundJobScheduler", () => {
       storage,
       clock: time,
       timer: time,
-      handlers: { cito_round_stats: run },
+      handlers: { stats_round_job: run },
     });
 
     await expect(
       first.schedule({
         boutId: "bout-main",
         round: 1,
-        jobType: "cito_round_stats",
+        jobType: "stats_round_job",
         dueAt: 6_000,
         retryPolicy,
       }),
@@ -83,7 +83,7 @@ describe("RoundJobScheduler", () => {
       first.schedule({
         boutId: "bout-main",
         round: 1,
-        jobType: "cito_round_stats",
+        jobType: "stats_round_job",
         dueAt: 9_000,
         retryPolicy,
       }),
@@ -94,7 +94,7 @@ describe("RoundJobScheduler", () => {
     expect(run).toHaveBeenCalledTimes(1);
     expect(
       first.getJob(
-        roundJobKey("bout-main", 1, "cito_round_stats"),
+        roundJobKey("bout-main", 1, "stats_round_job"),
       )?.status,
     ).toBe("completed");
     await first.close();
@@ -104,7 +104,7 @@ describe("RoundJobScheduler", () => {
       storage,
       clock: time,
       timer: time,
-      handlers: { cito_round_stats: restoredRun },
+      handlers: { stats_round_job: restoredRun },
     });
     time.advance(60_000);
     await restored.idle();

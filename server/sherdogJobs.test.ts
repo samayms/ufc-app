@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Bout } from "../src/schema.ts";
-import type { CitoRoundStatsFetcher } from "../src/sources/cito.ts";
 import { parserVersion } from "../src/sources/sherdog.ts";
 import { loadFixtureEvent } from "../src/store/fixtureEvent.ts";
 import { CollectorEventBus } from "./eventBus.ts";
@@ -71,34 +70,6 @@ const bout = loadFixtureEvent().bouts.find(
   (candidate) => candidate.id === "bout-main",
 )!;
 
-const cito: CitoRoundStatsFetcher = {
-  async fetchRound(boutId, round) {
-    return {
-      boutId,
-      round,
-      fighterA: {
-        significantStrikes: 10,
-        totalStrikes: 15,
-        takedowns: 0,
-        takedownsAttempted: 0,
-        controlTimeSeconds: 0,
-        knockdowns: 0,
-      },
-      fighterB: {
-        significantStrikes: 9,
-        totalStrikes: 14,
-        takedowns: 0,
-        takedownsAttempted: 0,
-        controlTimeSeconds: 0,
-        knockdowns: 0,
-      },
-    };
-  },
-  async fetchAllRounds() {
-    return [];
-  },
-};
-
 function html(round: number, commentary: string): string {
   return `<article><h3>Round ${round}</h3><p>${commentary}</p><p>Sherdog scores the round 10-9 Reyes.</p></article>`;
 }
@@ -129,7 +100,6 @@ async function setup(
   const roundStats = await RoundStatsPipeline.create({
     eventBus,
     storage,
-    fetcher: cito,
     clock: time,
     timer: time,
   });
@@ -328,7 +298,6 @@ describe("SherdogRoundJobs", () => {
     const roundStats = await RoundStatsPipeline.create({
       eventBus,
       storage,
-      fetcher: cito,
       clock: time,
       timer: time,
     });
@@ -545,7 +514,7 @@ describe("SherdogRoundJobs", () => {
     await roundStats.close();
   });
 
-  it("stops the run after HTTP 403 without blocking Cito or market jobs", async () => {
+  it("stops the run after HTTP 403 without blocking market jobs", async () => {
     const fetchBout = vi
       .fn<SherdogFetcher["fetchBout"]>()
       .mockResolvedValue(response("", 403));
@@ -572,7 +541,6 @@ describe("SherdogRoundJobs", () => {
       message: expect.stringContaining("HTTP 403"),
     });
     expect(marketJob).toHaveBeenCalledTimes(1);
-    expect(roundStats.getRoundStats(bout.id, 1)).toBeDefined();
 
     roundEnded(eventBus, 2);
     await jobs.idle();

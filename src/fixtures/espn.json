@@ -424,7 +424,25 @@
           "completed": true
         }
       },
-      "summary": "Reyes controlled the center and repeatedly found a home for his left hand, while Volkov answered with body kicks and a late takedown."
+      "summary": "Reyes controlled the center and repeatedly found a home for his left hand, while Volkov answered with body kicks and a late takedown.",
+      "stats": {
+        "red": {
+          "significantStrikes": 24,
+          "totalStrikes": 31,
+          "takedowns": 1,
+          "takedownsAttempted": 2,
+          "controlTimeSeconds": 72,
+          "knockdowns": 0
+        },
+        "blue": {
+          "significantStrikes": 19,
+          "totalStrikes": 25,
+          "takedowns": 0,
+          "takedownsAttempted": 1,
+          "controlTimeSeconds": 18,
+          "knockdowns": 0
+        }
+      }
     },
     {
       "competitionId": "401770001",
@@ -435,7 +453,25 @@
           "completed": true
         }
       },
-      "summary": "Volkov pressed forward behind combinations, but Reyes finished the round strongly with counters along the fence."
+      "summary": "Volkov pressed forward behind combinations, but Reyes finished the round strongly with counters along the fence.",
+      "stats": {
+        "red": {
+          "significantStrikes": 21,
+          "totalStrikes": 28,
+          "takedowns": 0,
+          "takedownsAttempted": 1,
+          "controlTimeSeconds": 26,
+          "knockdowns": 0
+        },
+        "blue": {
+          "significantStrikes": 30,
+          "totalStrikes": 38,
+          "takedowns": 1,
+          "takedownsAttempted": 1,
+          "controlTimeSeconds": 64,
+          "knockdowns": 1
+        }
+      }
     },
     {
       "competitionId": "401770002",
@@ -446,7 +482,25 @@
           "completed": true
         }
       },
-      "summary": "Castillo started quickly on the feet before Okafor changed levels and spent the final two minutes threatening from top position."
+      "summary": "Castillo started quickly on the feet before Okafor changed levels and spent the final two minutes threatening from top position.",
+      "stats": {
+        "red": {
+          "significantStrikes": 18,
+          "totalStrikes": 24,
+          "takedowns": 0,
+          "takedownsAttempted": 0,
+          "controlTimeSeconds": 21,
+          "knockdowns": 0
+        },
+        "blue": {
+          "significantStrikes": 22,
+          "totalStrikes": 35,
+          "takedowns": 2,
+          "takedownsAttempted": 3,
+          "controlTimeSeconds": 109,
+          "knockdowns": 0
+        }
+      }
     },
     {
       "competitionId": "401770002",
@@ -457,7 +511,25 @@
           "completed": true
         }
       },
-      "summary": "Okafor secured the back during a scramble and forced the tap with a rear-naked choke at 3:17 of Round 2."
+      "summary": "Okafor secured the back during a scramble and forced the tap with a rear-naked choke at 3:17 of Round 2.",
+      "stats": {
+        "red": {
+          "significantStrikes": 9,
+          "totalStrikes": 14,
+          "takedowns": 0,
+          "takedownsAttempted": 1,
+          "controlTimeSeconds": 11,
+          "knockdowns": 0
+        },
+        "blue": {
+          "significantStrikes": 13,
+          "totalStrikes": 26,
+          "takedowns": 1,
+          "takedownsAttempted": 2,
+          "controlTimeSeconds": 137,
+          "knockdowns": 0
+        }
+      }
     },
     {
       "competitionId": "401770005",
@@ -468,7 +540,25 @@
           "completed": true
         }
       },
-      "summary": "Novak dropped Tuivasa with a right hand and closed the show with punches at 0:48 of the opening round."
+      "summary": "Novak dropped Tuivasa with a right hand and closed the show with punches at 0:48 of the opening round.",
+      "stats": {
+        "red": {
+          "significantStrikes": 11,
+          "totalStrikes": 13,
+          "takedowns": 0,
+          "takedownsAttempted": 0,
+          "controlTimeSeconds": 0,
+          "knockdowns": 1
+        },
+        "blue": {
+          "significantStrikes": 3,
+          "totalStrikes": 4,
+          "takedowns": 0,
+          "takedownsAttempted": 0,
+          "controlTimeSeconds": 0,
+          "knockdowns": 0
+        }
+      }
     }
   ],
   "athletes": [

@@ -8,10 +8,6 @@
         "id": "600051234"
       },
       {
-        "source": "cito",
-        "id": "ufc-fixture-night"
-      },
-      {
         "source": "odds-api-io",
         "id": "oai-event-ufc-fixture-night"
       }
@@ -33,10 +29,6 @@
         {
           "source": "espn",
           "id": "401770001"
-        },
-        {
-          "source": "cito",
-          "id": "cito-bout-9001"
         },
         {
           "source": "kalshi",
@@ -84,10 +76,6 @@
           "id": "401770002"
         },
         {
-          "source": "cito",
-          "id": "cito-bout-9002"
-        },
-        {
           "source": "odds-api-io",
           "id": "oai-bout-castillo-okafor"
         }
@@ -116,10 +104,6 @@
         {
           "source": "espn",
           "id": "401770003"
-        },
-        {
-          "source": "cito",
-          "id": "cito-bout-9003"
         },
         {
           "source": "kalshi",
@@ -166,10 +150,6 @@
           "id": "401770004"
         },
         {
-          "source": "cito",
-          "id": "cito-bout-9004"
-        },
-        {
           "source": "kalshi",
           "id": "KXUFCFIGHT-26JUL25MBECAR-MBE"
         },
@@ -212,10 +192,6 @@
         {
           "source": "espn",
           "id": "401770005"
-        },
-        {
-          "source": "cito",
-          "id": "cito-bout-9005"
         },
         {
           "source": "odds-api-io",

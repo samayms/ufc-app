@@ -524,14 +524,12 @@ describe("FightLifecycleMachine", () => {
       observation(3, { period: 2, clockSeconds: 300 }),
     );
     const expectedState = first.machine.getState(BOUT_ID);
-    const expectedSource = first.machine.getActiveSource(BOUT_ID);
     const expectedSupersessions = first.machine.getSupersessionLog(BOUT_ID);
 
     const restored = await createMachine({ storage });
 
     await expect(storage.read("fight-lifecycle")).resolves.toHaveLength(1);
     expect(restored.machine.getState(BOUT_ID)).toEqual(expectedState);
-    expect(restored.machine.getActiveSource(BOUT_ID)).toBe(expectedSource);
     expect(restored.machine.getSupersessionLog(BOUT_ID)).toEqual(
       expectedSupersessions,
     );
@@ -554,63 +552,5 @@ describe("FightLifecycleMachine", () => {
         detectedAt: at(1),
       },
     ]);
-  });
-
-  it("uses Cito only after ESPN is stale and returns authority to ESPN", async () => {
-    const { bus, machine } = await createMachine({ espnFreshnessMs: 10_000 });
-
-    await machine.observe(
-      observation(0, { state: "pre", clockSeconds: undefined }),
-    );
-    await machine.observe(
-      observation(5, {
-        source: "cito",
-        state: "in",
-        clockSeconds: 290,
-      }),
-    );
-
-    expect(machine.getState(BOUT_ID)?.state).toBe("pre");
-    expect(machine.getActiveSource(BOUT_ID)).toBe("espn");
-
-    await machine.observe(
-      observation(11, {
-        source: "cito",
-        state: "in",
-        clockSeconds: 284,
-      }),
-    );
-    expect(machine.getActiveSource(BOUT_ID)).toBe("cito");
-
-    await machine.observe(observation(12, { clockSeconds: 283 }));
-    expect(machine.getActiveSource(BOUT_ID)).toBe("espn");
-
-    await machine.observe(
-      observation(20, {
-        source: "cito",
-        clockSeconds: 0,
-      }),
-    );
-    await machine.observe(
-      observation(23, {
-        source: "cito",
-        clockSeconds: 0,
-      }),
-    );
-
-    expect(bus.getEventLog()).toEqual([
-      {
-        type: "FIGHT_STARTED",
-        boutId: BOUT_ID,
-        detectedAt: at(11),
-      },
-      {
-        type: "PROVISIONAL_ROUND_ENDED",
-        boutId: BOUT_ID,
-        round: 1,
-        detectedAt: at(23),
-      },
-    ]);
-    expect(machine.getActiveSource(BOUT_ID)).toBe("cito");
   });
 });

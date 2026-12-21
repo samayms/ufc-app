@@ -59,7 +59,12 @@ describe("createEspnSource", () => {
     expect(updates.map((update) => update.round)).toEqual([1, 2]);
     expect(updates.every((update) => update.boutId === "bout-main")).toBe(true);
     expect(updates.every((update) => update.summary)).toBe(true);
-    expect(updates.every((update) => update.stats === undefined)).toBe(true);
+    expect(updates.map((update) => update.stats?.red?.significantStrikes)).toEqual(
+      [24, 21],
+    );
+    expect(updates.map((update) => update.stats?.blue?.significantStrikes)).toEqual(
+      [19, 30],
+    );
   });
 
   it("normalizes fighter records and profile fields", async () => {
@@ -94,7 +99,7 @@ describe("createEspnSource", () => {
       espn.getEvent({ source: "espn", id: "unknown-event" }),
     ).resolves.toBeNull();
     await expect(
-      espn.getEvent({ source: "cito", id: "600051234" }),
+      espn.getEvent({ source: "sherdog", id: "600051234" }),
     ).resolves.toBeNull();
     await expect(
       espn.getFighter({ source: "espn", id: "unknown-fighter" }),

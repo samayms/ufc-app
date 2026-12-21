@@ -157,7 +157,6 @@ export function roundJobKey(
 }
 
 export function roundJobSource(jobType: string): string {
-  if (jobType.startsWith("cito_")) return "cito";
   if (jobType.startsWith("sherdog_")) return "sherdog";
   if (jobType.startsWith("x_")) return "x";
   if (jobType.startsWith("the_odds_api_")) return "the-odds-api";

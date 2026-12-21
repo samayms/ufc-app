@@ -95,7 +95,6 @@ interface PersistedAmbiguousMapping {
 const SOURCE_IDS: ReadonlySet<string> = new Set([
   "espn",
   "sherdog",
-  "cito",
   "kalshi",
   "polymarket",
   "odds-api-io",
@@ -148,6 +147,25 @@ function isManualOverride(
     typeof value.internalBoutId === "string" &&
     isExternalRef(value.externalRef)
   );
+}
+
+/**
+ * Mappings persisted while Cito was a source carry refs that are no longer a
+ * valid source id. Drop those refs rather than the whole record.
+ */
+function withoutCitoRefs(record: unknown): unknown {
+  if (!isRecord(record) || !isRecord(record.mapping)) return record;
+  const { externalRefs } = record.mapping;
+  if (!Array.isArray(externalRefs)) return record;
+  return {
+    ...record,
+    mapping: {
+      ...record.mapping,
+      externalRefs: externalRefs.filter(
+        (ref) => !(isRecord(ref) && ref.source === "cito"),
+      ),
+    },
+  };
 }
 
 function isPersistedBoutMapping(
@@ -520,7 +538,8 @@ export class BoutMappingRegistry {
     const persistedRecords =
       await this.storage.read<unknown>(BOUT_MAPPING_STREAM);
     const restoredMappings = new Map<string, BoutMapping>();
-    for (const record of persistedRecords) {
+    for (const persistedRecord of persistedRecords) {
+      const record = withoutCitoRefs(persistedRecord);
       if (isPersistedBoutMapping(record)) {
         restoredMappings.set(
           record.mapping.internalBoutId,

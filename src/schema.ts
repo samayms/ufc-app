@@ -1,7 +1,7 @@
 /**
  * Unified data model for the UFC Live Dashboard.
  *
- * Every external source (ESPN, Sherdog, Cito, Kalshi, Polymarket, The Odds
+ * Every external source (ESPN, Sherdog, Kalshi, Polymarket, The Odds
  * API, X embeds) normalizes into these types and nothing downstream of a
  * source client ever sees a source-native payload. The three load-bearing
  * decisions:
@@ -29,7 +29,6 @@
 export type SourceId =
   | "espn"
   | "sherdog"
-  | "cito"
   | "kalshi"
   | "polymarket"
   | "odds-api-io"

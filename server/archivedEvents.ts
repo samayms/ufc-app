@@ -131,7 +131,7 @@ export async function listArchivedEvents(
 }
 
 const ARCHIVED_REF_SOURCES: ReadonlySet<string> = new Set([
-  "espn", "kalshi", "polymarket", "odds-api-io", "odds-api", "cito", "sherdog",
+  "espn", "kalshi", "polymarket", "odds-api-io", "odds-api", "sherdog",
 ]);
 
 function refsFor(

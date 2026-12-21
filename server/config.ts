@@ -24,7 +24,6 @@ export interface CollectorConfig {
   };
   pollingMs: {
     espn: number;
-    cito: number;
     oddsApiIo: number;
     theOddsApi: number;
     kalshi: number;
@@ -270,7 +269,6 @@ export function loadConfig(
     },
     pollingMs: {
       espn: parsePositiveInteger(env, "POLL_ESPN_MS", 1_000),
-      cito: parsePositiveInteger(env, "POLL_CITO_MS", 15_000),
       oddsApiIo: parsePositiveInteger(
         env,
         "POLL_ODDS_API_IO_MS",

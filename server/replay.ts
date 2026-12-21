@@ -173,8 +173,6 @@ export async function runFixtureReplay(
     roundStats: {
       clock,
       timer: clock,
-      initialDelayMs: 5,
-      retryDelayMs: 5,
     },
     market: {
       clock,

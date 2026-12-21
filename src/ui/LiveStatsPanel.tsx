@@ -30,11 +30,7 @@ const STAT_ROWS: StatRow[] = [
 ];
 
 function updatesForStats(view: BoutView, selection: RoundSelection): RoundUpdate[] {
-  // ESPN is authoritative for the live app. Cito remains a fixture-compatible
-  // fallback until all stored fixture snapshots have been migrated.
-  const source = (view.rounds.espn ?? []).some((update) => update.stats)
-    ? view.rounds.espn ?? []
-    : view.rounds.cito ?? [];
+  const source = view.rounds.espn ?? [];
   return selection === "total"
     ? source
     : source.filter((update) => update.round === selection);
