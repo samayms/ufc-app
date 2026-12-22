@@ -169,7 +169,9 @@ here) — the fix in all three places is the same: filter out `status ===
 In live mode a background worker runs two minutes after startup and then
 every six hours. It archives finished ESPN cards the app never watched, then fills in
 round-by-round stats from [Fight Canon DB](https://github.com/Jadevit/fight-canon-db)
-(MIT), because ESPN publishes only whole-fight totals once a fight is over. The
+(MIT), because ESPN publishes only whole-fight totals once a fight is over. From
+the same database it replaces ESPN's win-loss records, which are always today's,
+with each fighter's record going into the bout. The
 database (about 190 MB) is downloaded to the volume only when a fight is missing
 rounds, and deleted afterwards. The worker stays idle from six hours before a
 card until 24 hours after it starts. `past-event-attempts.json` records what was

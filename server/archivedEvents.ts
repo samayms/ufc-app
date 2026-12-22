@@ -312,8 +312,16 @@ export async function loadArchivedEventSnapshot(
         titleFight: bout.titleFight,
       };
     }
+    // The live snapshot keeps updating after a fight, so its records can
+    // include the result. SQLite holds the record going into the bout.
+    const withSavedRecord = (corner: Corner): Fighter => {
+      const fighter = bout.fighters[corner];
+      const saved = databaseBout?.fighters[corner];
+      return saved?.id === fighter.id ? { ...fighter, record: saved.record } : fighter;
+    };
     return {
       ...bout,
+      fighters: { red: withSavedRecord("red"), blue: withSavedRecord("blue") },
       status: terminalArchiveStatus(databaseBout?.status ?? bout.status),
       ...(databaseBout?.result === undefined
         ? {}

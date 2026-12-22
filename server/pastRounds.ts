@@ -1,16 +1,17 @@
 /**
- * Fills in round-by-round stats for finished fights from Fight Canon DB
- * (github.com/Jadevit/fight-canon-db, MIT), because ESPN only publishes
- * whole-fight totals once a fight is over.
+ * Fills in what ESPN no longer offers once a fight is over, from Fight Canon
+ * DB (github.com/Jadevit/fight-canon-db, MIT): round-by-round stats, and each
+ * fighter's record going into the bout.
  *
  * Archived events are otherwise immutable. This path may only add rows with
- * source "fight-canon" to round_stats; it never edits what the app recorded.
+ * source "fight-canon" to round_stats and correct the four record columns in
+ * fighters.
  */
 import { and, eq, inArray } from "drizzle-orm";
 
 import { openReadOnlyDatabase, type AppDatabase } from "./db/client.ts";
 import { bouts, fighters, people, roundStats } from "./db/schema.ts";
-import type { Corner, RoundStats } from "../src/schema.ts";
+import type { Corner, FightRecord, RoundStats } from "../src/schema.ts";
 
 export const PAST_ROUNDS_SOURCE = "fight-canon";
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -39,13 +40,28 @@ export interface PastRound {
   stats: RoundStats;
 }
 
+export interface PastFighter {
+  name: string;
+  rounds: PastRound[];
+  /** Professional results before this fight, and from it onwards. */
+  before: FightRecord;
+  since: FightRecord;
+  /** The official record today. */
+  total: FightRecord;
+}
+
 export interface PastFight {
   endRound: number;
-  fighters: { name: string; rounds: PastRound[] }[];
+  fighters: PastFighter[];
 }
 
 type CanonRow = {
   fight_id: number;
+  date: string;
+  wins: number | null;
+  losses: number | null;
+  draws: number | null;
+  no_contests: number | null;
   end_round: number | null;
   fighter_id: number;
   name: string;
@@ -60,7 +76,8 @@ export function readPastFights(path: string, startsAt: string): PastFight[] {
   const source = openReadOnlyDatabase(path);
   try {
     const rows = source.prepare(`
-      SELECT f.fight_id, f.end_round, p.fighter_id, g.name, r.round,
+      SELECT f.fight_id, f.end_round, e.date, p.fighter_id, g.name, r.round,
+             g.wins, g.losses, g.draws, g.no_contests,
              ${Object.keys(STAT_COLUMNS).map((column) => `r.${column}`).join(", ")}
       FROM events e
       JOIN fights f ON f.event_id = e.event_id
@@ -72,6 +89,27 @@ export function readPastFights(path: string, startsAt: string): PastFight[] {
       ORDER BY f.fight_id, p.corner, r.round
     `).all(day(-1), day(1)) as CanonRow[];
 
+    const history = source.prepare(`
+      SELECT p.result, e.date < ? AS earlier, count(*) AS total
+      FROM fight_participants p
+      JOIN fights f ON f.fight_id = p.fight_id
+      JOIN events e ON e.event_id = f.event_id
+      WHERE p.fighter_id = ? GROUP BY 1, 2
+    `);
+    const results = (fighterId: number, date: string) => {
+      const rows = history.all(date, fighterId) as
+        { result: string | null; earlier: 0 | 1; total: number }[];
+      const count = (earlier: 0 | 1, result: string) =>
+        rows.find((row) => row.earlier === earlier && row.result === result)?.total ?? 0;
+      const record = (earlier: 0 | 1): FightRecord => ({
+        wins: count(earlier, "W"),
+        losses: count(earlier, "L"),
+        draws: count(earlier, "D"),
+        noContests: count(earlier, "NC"),
+      });
+      return { before: record(1), since: record(0) };
+    };
+
     const fights = new Map<number, {
       endRound: number;
       fighters: Map<number, PastFight["fighters"][number]>;
@@ -82,7 +120,17 @@ export function readPastFights(path: string, startsAt: string): PastFight[] {
         { endRound: row.end_round, fighters: new Map() };
       fights.set(row.fight_id, fight);
       const fighter = fight.fighters.get(row.fighter_id) ??
-        { name: row.name, rounds: [] };
+        {
+          name: row.name,
+          rounds: [],
+          ...results(row.fighter_id, row.date),
+          total: {
+            wins: row.wins ?? 0,
+            losses: row.losses ?? 0,
+            draws: row.draws ?? 0,
+            noContests: row.no_contests ?? 0,
+          },
+        };
       fight.fighters.set(row.fighter_id, fighter);
       const stats: RoundStats = {};
       for (const [column, stat] of Object.entries(STAT_COLUMNS)) {
@@ -124,12 +172,11 @@ function sharedParts(left: string, right: string): number {
  * names differently ("Jingnan Xiong" / "Xiong Jingnan"), so each side must
  * share a name part and the best match must be the only one that good.
  */
-export function matchPastFight(
+export function matchPastFighters(
   names: Record<Corner, string>,
-  endRound: number,
   fights: readonly PastFight[],
-): Record<Corner, PastRound[]> | undefined {
-  let best: { score: number; rounds: Record<Corner, PastRound[]> } | undefined;
+): Record<Corner, PastFighter> | undefined {
+  let best: { score: number; fighters: Record<Corner, PastFighter> } | undefined;
   let tied = false;
   for (const fight of fights) {
     const [first, second] = fight.fighters;
@@ -141,17 +188,92 @@ export function matchPastFight(
       const score = redScore + blueScore;
       if (best !== undefined && score < best.score) continue;
       tied = best !== undefined && score === best.score;
-      best = { score, rounds: { red: red.rounds, blue: blue.rounds } };
+      best = { score, fighters: { red, blue } };
     }
   }
-  if (best === undefined || tied) return undefined;
+  return tied ? undefined : best?.fighters;
+}
+
+export function matchPastFight(
+  names: Record<Corner, string>,
+  endRound: number,
+  fights: readonly PastFight[],
+): Record<Corner, PastRound[]> | undefined {
+  const match = matchPastFighters(names, fights);
+  if (match === undefined) return undefined;
   // Every round up to the finish, for both fighters, or nothing at all.
   const complete = (rounds: readonly PastRound[]) =>
     rounds.length === endRound &&
     rounds.every((entry, index) => entry.round === index + 1);
-  return complete(best.rounds.red) && complete(best.rounds.blue)
-    ? best.rounds
+  return complete(match.red.rounds) && complete(match.blue.rounds)
+    ? { red: match.red.rounds, blue: match.blue.rounds }
     : undefined;
+}
+
+/**
+ * A fighter's record going into a fight. Two independent counts must agree:
+ * the fights listed before it, and the official total minus those since. When
+ * they do not, or when they are more than a fight away from ESPN (a sign that
+ * the database split or mixed up two people), use ESPN's record today minus
+ * the results since. ESPN omits no-contests, so those always come from here.
+ */
+export function recordBeforeFight(
+  fighter: Pick<PastFighter, "before" | "since" | "total">,
+  espnToday: FightRecord,
+): FightRecord | undefined {
+  const { before, since, total } = fighter;
+  const minusSince = (record: FightRecord) => ({
+    wins: record.wins - since.wins,
+    losses: record.losses - since.losses,
+    draws: record.draws - since.draws,
+  });
+  const fights = (record: Omit<FightRecord, "noContests">) =>
+    record.wins + record.losses + record.draws;
+  const official = minusSince(total);
+  const espn = minusSince(espnToday);
+  const agreed = official.wins === before.wins &&
+    official.losses === before.losses && official.draws === before.draws;
+  const chosen = agreed && Math.abs(fights(before) - fights(espn)) <= 1
+    ? before
+    : espn;
+  if (Math.min(chosen.wins, chosen.losses, chosen.draws) < 0) return undefined;
+  return {
+    wins: chosen.wins,
+    losses: chosen.losses,
+    draws: chosen.draws,
+    noContests: before.noContests,
+  };
+}
+
+/** Corrects the saved records for one event. Returns names it could not do. */
+export function savePastRecords(
+  db: AppDatabase,
+  eventId: string,
+  fights: readonly PastFight[],
+  espnToday: ReadonlyMap<string, FightRecord>,
+): string[] {
+  const missing: string[] = [];
+  db.transaction(() => {
+    for (const bout of db.select().from(bouts).where(eq(bouts.eventId, eventId)).all()) {
+      if (bout.resultWinnerCorner === null) continue;
+      const saved = db.select({
+        id: fighters.id, corner: fighters.corner,
+        personId: fighters.personId, name: people.name,
+      }).from(fighters).innerJoin(people, eq(people.id, fighters.personId))
+        .where(eq(fighters.boutId, bout.id)).all();
+      const red = saved.find((row) => row.corner === "red");
+      const blue = saved.find((row) => row.corner === "blue");
+      if (red === undefined || blue === undefined) continue;
+      const match = matchPastFighters({ red: red.name, blue: blue.name }, fights);
+      for (const [row, past] of [[red, match?.red], [blue, match?.blue]] as const) {
+        const today = espnToday.get(row.personId);
+        const record = past && today && recordBeforeFight(past, today);
+        if (record === undefined) missing.push(row.name);
+        else db.update(fighters).set(record).where(eq(fighters.id, row.id)).run();
+      }
+    }
+  });
+  return missing;
 }
 
 interface DecidedBout {

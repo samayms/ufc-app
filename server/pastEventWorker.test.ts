@@ -15,7 +15,7 @@ import { persistDashboardState } from "./eventPersistence.ts";
 import { espnCardToDashboardState } from "./liveEventState.ts";
 import { archiveFinishedCard, PAST_ROUNDS_DATABASE_URL, PastEventWorker } from "./pastEventWorker.ts";
 import { MemoryStorage } from "./storage.ts";
-import { matchPastFight, type PastFight } from "./pastRounds.ts";
+import { matchPastFight, recordBeforeFight, type PastFight } from "./pastRounds.ts";
 import type { EspnScheduledCard } from "../src/sources/espnSchedule.ts";
 
 const NOW = new Date("2026-12-21T12:00:00Z");
@@ -47,15 +47,15 @@ function writeRounds(path: string, rounds = [1, 2]): void {
   db.exec(`
     CREATE TABLE events (event_id INTEGER, date TEXT, promotion TEXT);
     CREATE TABLE fights (fight_id INTEGER, event_id INTEGER, end_round INTEGER);
-    CREATE TABLE fight_participants (fight_id INTEGER, fighter_id INTEGER, corner INTEGER);
-    CREATE TABLE fighters (fighter_id INTEGER, name TEXT);
+    CREATE TABLE fight_participants (fight_id INTEGER, fighter_id INTEGER, corner INTEGER, result TEXT);
+    CREATE TABLE fighters (fighter_id INTEGER, name TEXT, wins, losses, draws, no_contests);
     CREATE TABLE round_stats (fight_id INTEGER, fighter_id INTEGER, round INTEGER, source TEXT,
       knockdowns, sig_str_land, sig_str_att, total_str_land, total_str_att, td_land, td_att, sub_att,
       reversals, ctrl_sec, head_land, head_att, body_land, body_att, leg_land, leg_att);
-    INSERT INTO events VALUES (1, '2026-12-05', 'UFC');
-    INSERT INTO fights VALUES (1, 1, 2);
-    INSERT INTO fighters VALUES (10, 'Xiong Jingnan'), (11, 'Angela Hill');
-    INSERT INTO fight_participants VALUES (1, 10, 0), (1, 11, 1);
+    INSERT INTO events VALUES (1, '2026-12-05', 'UFC'), (2, '2026-01-01', 'LFA'), (3, '2026-12-12', 'LFA');
+    INSERT INTO fights VALUES (1, 1, 2), (2, 2, 1), (3, 3, 1);
+    INSERT INTO fighters VALUES (10, 'Xiong Jingnan', 0, 1, 0, 1), (11, 'Angela Hill', 2, 1, 0, 0);
+    INSERT INTO fight_participants VALUES (1, 10, 0, 'L'), (1, 11, 1, 'W'), (2, 10, 0, 'NC'), (2, 11, 1, 'W'), (3, 11, 0, 'L');
   `);
   for (const round of rounds) {
     for (const [fighter, landed] of [[10, round], [11, round * 10]] as const) {
@@ -277,10 +277,63 @@ describe("PastEventWorker", () => {
   });
 });
 
+const record = (wins: number, losses: number, draws = 0, noContests = 0) =>
+  ({ wins, losses, draws, noContests });
+const noHistory = { before: record(0, 0), since: record(0, 0), total: record(0, 0) };
+
+describe("fight-time records", () => {
+  /** ESPN's card shows today's records: 2-1 for Hill, 0-1 for Xiong. */
+  const todaysCard = () => {
+    const value = card();
+    Object.assign(value.sections[0]!.fights[0]!.red, { record: "2-1-0" });
+    Object.assign(value.sections[0]!.fights[0]!.blue, { record: "0-1-0" });
+    return value;
+  };
+
+  it("replaces today's records with those going into the fight", async () => {
+    writeRounds(join(directory, "source.sqlite"));
+    const { db, worker } = setup();
+    const getCard = vi.fn(async () => todaysCard());
+    (worker as unknown as { options: { scheduleSource: { getCard: unknown } } }).options.scheduleSource.getCard = getCard;
+    await worker.runOnce();
+    const { red, blue } = (await loadArchivedEvent(db, "e1"))!.event.bouts[0]!.fighters;
+    expect(red.record).toEqual(record(1, 0));
+    expect(blue.record).toEqual(record(0, 0, 0, 1));
+    expect(getCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("corrects an event saved earlier, also where the app reads a later live snapshot", async () => {
+    writeRounds(join(directory, "source.sqlite"));
+    const after = espnCardToDashboardState(todaysCard(), NOW.toISOString());
+    const db = memoryDb();
+    archiveFinishedCard(db, after, NOW);
+    const { worker } = setup({ db });
+    (worker as unknown as { options: { scheduleSource: { getCard: unknown } } }).options.scheduleSource.getCard = async () => todaysCard();
+    await worker.runOnce();
+    const storage = new MemoryStorage();
+    await storage.append(COLLECTOR_STATE_STREAM, { state: after });
+    const shown = (await loadArchivedEventSnapshot(db, "e1", storage))!;
+    expect(shown.event.bouts[0]!.fighters.red.record).toEqual(record(1, 0));
+    expect(shown.boutViews.b1!.bout.fighters.red.record).toEqual(record(1, 0));
+  });
+
+  it("settles disagreements the way the real cases need", () => {
+    // Volkanovski, UFC 333: both counts agree.
+    expect(recordBeforeFight({ before: record(28, 4), since: record(1, 0), total: record(29, 4) }, record(29, 4))).toEqual(record(28, 4));
+    // Ketlen Vieira: the official total misses a loss that ESPN counts.
+    expect(recordBeforeFight({ before: record(15, 5), since: record(1, 1), total: record(16, 5) }, record(16, 6))).toEqual(record(15, 5));
+    // Brian Ortega: ESPN leaves out his no-contest.
+    expect(recordBeforeFight({ before: record(16, 5, 0, 1), since: record(0, 1), total: record(16, 6, 0, 1) }, record(16, 6))).toEqual(record(16, 5, 0, 1));
+    // Anthony Romero: the database splits him into two people.
+    expect(recordBeforeFight({ before: record(7, 2, 0, 1), since: record(0, 1), total: record(7, 3, 0, 1) }, record(12, 3))).toMatchObject({ wins: 12, losses: 2 });
+    expect(recordBeforeFight({ before: record(1, 0), since: record(3, 0), total: record(1, 0) }, record(1, 0))).toBeUndefined();
+  });
+});
+
 describe("matchPastFight", () => {
   const fight = (red: string, blue: string): PastFight => ({
     endRound: 1,
-    fighters: [red, blue].map((name) => ({ name, rounds: [{ round: 1, stats: { knockdowns: name.length } }] })),
+    fighters: [red, blue].map((name) => ({ ...noHistory, name, rounds: [{ round: 1, stats: { knockdowns: name.length } }] })),
   });
 
   it("copes with the spelling differences seen between the two sources", () => {

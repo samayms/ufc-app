@@ -1,6 +1,7 @@
 /**
  * Background worker that completes past events: it archives finished cards
- * the app never watched live, then fills in their round-by-round stats.
+ * the app never watched live, then fills in their round-by-round stats and
+ * each fighter's record going into the bout.
  *
  * It works one event at a time with a pause between them, stays idle around a
  * live card, and downloads the round database only when something is missing.
@@ -22,11 +23,14 @@ import { espnCardToDashboardState } from "./liveEventState.ts";
 import {
   boutsMissingRounds,
   readPastFights,
+  savePastRecords,
   savePastRounds,
 } from "./pastRounds.ts";
 import { isEventOver } from "../src/lib/eventIdentity.ts";
-import type { DashboardState } from "../src/schema.ts";
-import type { EspnScheduledEventSummary, EspnScheduleSource } from "../src/sources/espnSchedule.ts";
+import type { DashboardState, FightRecord } from "../src/schema.ts";
+import type {
+  EspnScheduledCard,
+  EspnScheduledEventSummary, EspnScheduleSource } from "../src/sources/espnSchedule.ts";
 
 export const PAST_ROUNDS_DATABASE_URL =
   "https://github.com/Jadevit/fight-canon-db/releases/latest/download/canon.db";
@@ -145,6 +149,8 @@ export class PastEventWorker {
   private running: Promise<PastEventRun> | undefined;
   private scheduledStarts: string[] = [];
   private attempts: Record<string, number> = {};
+  /** ESPN's records today, by event then person, from cards read this run. */
+  private readonly espnRecords = new Map<string, Map<string, FightRecord>>();
 
   constructor(options: PastEventWorkerOptions) {
     this.options = options;
@@ -220,6 +226,7 @@ export class PastEventWorker {
     await this.loadAttempts();
     await this.archiveMissingEvents(schedule, result);
     await this.fillMissingRounds(result);
+    this.espnRecords.clear();
     if (result.archived.length > 0 || result.filledBouts > 0 || result.unmatched.length > 0) {
       this.log(
         `saved ${result.archived.length} events, filled ${result.filledBouts} fights` +
@@ -288,11 +295,7 @@ export class PastEventWorker {
         if (
           card !== null &&
           event.eventId !== this.options.currentEvent()?.id &&
-          archiveFinishedCard(
-            this.options.db,
-            espnCardToDashboardState(card, this.now().toISOString()),
-            this.now(),
-          )
+          archiveFinishedCard(this.options.db, this.readCard(card), this.now())
         ) result.archived.push(event.eventId);
         else await this.recordAttempts([key]);
       } catch (error) {
@@ -310,7 +313,8 @@ export class PastEventWorker {
       .filter((event) =>
         Number.isFinite(Date.parse(event.startsAt ?? "")) &&
         this.isDue(`rounds:${event.id}`, event.startsAt!) &&
-        boutsMissingRounds(this.options.db, event.id).length > 0
+        (this.attempts[`records:${event.id}`] === undefined ||
+          boutsMissingRounds(this.options.db, event.id).length > 0)
       );
     if (wanted.length === 0 || this.mustPause()) return;
 
@@ -321,12 +325,16 @@ export class PastEventWorker {
         // Recorded first, so a file that cannot be read is not fetched again
         // on every run.
         await this.recordAttempts([`rounds:${event.id}`]);
+        const fights = readPastFights(path, event.startsAt!);
         const saved = savePastRounds(
           this.options.db,
           event.id,
-          readPastFights(path, event.startsAt!),
+          fights,
           this.now().toISOString(),
         );
+        if (this.attempts[`records:${event.id}`] === undefined && fights.length > 0) {
+          await this.fillRecords(event.id, fights);
+        }
         result.filledBouts += saved.filled;
         result.unmatched.push(...saved.unmatched);
         // Let the live server answer requests between events.
@@ -334,6 +342,43 @@ export class PastEventWorker {
       }
     } finally {
       await rm(path, { force: true });
+    }
+  }
+
+  private readCard(card: EspnScheduledCard): DashboardState {
+    const state = espnCardToDashboardState(card, this.now().toISOString());
+    this.espnRecords.set(state.event.id, new Map(
+      state.event.bouts.flatMap(({ fighters: { red, blue } }) =>
+        [red, blue].map((fighter) => [fighter.id, fighter.record] as const)
+      ),
+    ));
+    return state;
+  }
+
+  private async fillRecords(
+    eventId: string,
+    fights: ReturnType<typeof readPastFights>,
+  ): Promise<void> {
+    try {
+      if (!this.espnRecords.has(eventId)) {
+        const card = await this.options.scheduleSource.getCard(eventId);
+        if (card === null || this.abort.signal.aborted) return;
+        this.readCard(card);
+        await sleep(this.options.pauseMs ?? 15_000, undefined, {
+          signal: this.abort.signal,
+        });
+      }
+      const missing = savePastRecords(
+        this.options.db, eventId, fights, this.espnRecords.get(eventId)!,
+      );
+      if (missing.length > 0) {
+        this.log(`no fight-time record for ${missing.join(", ")}`);
+      } else {
+        await this.recordAttempts([`records:${eventId}`]);
+      }
+    } catch (error) {
+      if (this.abort.signal.aborted) throw error;
+      this.log(`could not correct records for ${eventId}: ${String(error)}`);
     }
   }
 
