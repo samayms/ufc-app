@@ -263,7 +263,7 @@ The bout's masthead: centered uppercase weight-class label, then a 1fr/auto/1fr 
 Collapsed-border table: uppercase faint column heads (R1…R5, Total), source names in the UI face, score cells centered in the data face with 1px top rules. A round's winner cell takes the corner's strong text on the corner's dim wash; ties and unscored cells stay neutral ("—"). Totals in Terminal White, 600. Below, the latest round prose sits in a Raised Surface blockquote (8px radius, 72ch max) with a source-and-time footer.
 
 ### Focus & Motion
-Focus-visible on any button or link: 2px Blue Corner outline, 2px offset. Motion is limited to the 150ms ease background transition on rail rows and the 2s opacity pulse of the live dot; `prefers-reduced-motion` collapses all animation to 0.01ms.
+Focus-visible on any button or link: 2px Blue Corner outline, 2px offset. Motion is limited to the 150ms ease background transition on rail rows, the 2s opacity pulse of the live dot, and the pull-to-refresh icon, which follows the finger and spins while refreshing; `prefers-reduced-motion` collapses all animation to 0.01ms.
 
 ## Do's and Don'ts
 

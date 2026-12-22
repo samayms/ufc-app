@@ -7,8 +7,11 @@ import { BoutHeader } from "./ui/BoutHeader.tsx";
 import { CardRail } from "./ui/CardRail.tsx";
 import { EventList, type EventListEntry } from "./ui/EventList.tsx";
 import { FightSummary } from "./ui/FightSummary.tsx";
+import { RotateCw } from "lucide-react";
 import { useSwipeBack } from "./hooks/useSwipeBack.ts";
-import { useBlockPullToTop } from "./hooks/useBlockPullToTop.ts";
+import { usePullToRefresh } from "./hooks/usePullToRefresh.ts";
+import { refreshPage } from "./lib/refreshPage.ts";
+import { savePlace, takePlace } from "./lib/savedPlace.ts";
 import { LiveStatsPanel } from "./ui/LiveStatsPanel.tsx";
 import { LoadingSplash } from "./ui/LoadingSplash.tsx";
 import { MarketStrip } from "./ui/MarketStrip.tsx";
@@ -68,6 +71,7 @@ import {
 import type { BoutStatus, BoutView } from "./schema.ts";
 import type { EspnScheduledFight } from "./sources/espnSchedule.ts";
 import "./ui/dashboard.css";
+import "./ui/pull-indicator.css";
 
 export function LiveOddsSection({
   view,
@@ -172,6 +176,18 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+interface SavedPlace {
+  nav: NavEntry;
+  history: NavEntry[];
+  round: RoundSelection;
+  /** The fight `round` belongs to; `nav.selected` is null on the default one. */
+  roundBoutId: string | null;
+}
+
+// The screen a pull-to-refresh left from. Read once per page load, outside the
+// component, because reading it also clears it.
+const restoredPlace = takePlace<SavedPlace>();
+
 export default function App() {
   const dashboard = useDashboard();
   const state = dashboard.data;
@@ -202,17 +218,25 @@ export default function App() {
       },
     );
   };
-  const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<AppTab>("fight");
-  const [section, setSection] = useState<FightSection>("summary");
-  const [round, setRound] = useState<RoundSelection>(1);
+  const [selected, setSelected] = useState<string | null>(
+    restoredPlace?.nav.selected ?? null,
+  );
+  const [tab, setTab] = useState<AppTab>(restoredPlace?.nav.tab ?? "fight");
+  const [section, setSection] = useState<FightSection>(
+    restoredPlace?.nav.section ?? "summary",
+  );
+  const [round, setRound] = useState<RoundSelection>(
+    restoredPlace?.round ?? 1,
+  );
   // null = the Event tab's top-level events list; the current event's own id
   // or an ESPN event id = drilled into that one event's fight list.
   const [scheduleSelection, setScheduleSelection] = useState<string | null>(
-    null,
+    restoredPlace?.nav.scheduleSelection ?? null,
   );
   const [selectedFutureFight, setSelectedFutureFight] =
-    useState<EspnScheduledFight | null>(null);
+    useState<EspnScheduledFight | null>(
+      restoredPlace?.nav.selectedFutureFight ?? null,
+    );
   // Screens already visited, oldest first — the back stack. Every navigation
   // that changes which screen is showing records the one being left (see
   // navigateTo), so back restores an actual previously-seen screen instead
@@ -220,7 +244,9 @@ export default function App() {
   // re-derivation is what made a bottom-nav Fight tap (which jumps to the
   // most recently completed bout) lose the fight you were reading: the only
   // record of it was the very state the jump overwrote.
-  const [navHistory, setNavHistory] = useState<NavEntry[]>([]);
+  const [navHistory, setNavHistory] = useState<NavEntry[]>(
+    restoredPlace?.history ?? [],
+  );
   const mainContentRef = useRef<HTMLElement>(null);
   // The swipe-back "underlay" — a live, already-rendered preview of the
   // screen a back gesture leads to, kept positioned just off-screen so it's
@@ -228,6 +254,7 @@ export default function App() {
   // and revealed in lockstep with the finger rather than only appearing
   // once the gesture completes.
   const underlayRef = useRef<HTMLDivElement>(null);
+  const pullIndicatorRef = useRef<HTMLDivElement>(null);
   // One-shot override for screenDirection, consumed by the next screenKey
   // change then cleared — see the swipeBackHandler wrapper below, which
   // uses this to suppress ScreenTransition's own slide-in keyframe for a
@@ -292,7 +319,9 @@ export default function App() {
   // See nextRoundSync above for why this can't just be a dependency-array
   // tweak: `state` still has to be read fresh on every fire to resolve the
   // current bout id and its view.
-  const lastSyncedBoutIdRef = useRef<string | null>(null);
+  const lastSyncedBoutIdRef = useRef<string | null>(
+    restoredPlace?.roundBoutId ?? null,
+  );
   useEffect(() => {
     if (!state) return;
     const active = state.event.bouts.find(
@@ -424,7 +453,16 @@ export default function App() {
     : undefined;
 
   useSwipeBack(mainContentRef, swipeBackHandler, underlayRef);
-  useBlockPullToTop(mainContentRef, Boolean(state));
+  usePullToRefresh(mainContentRef, pullIndicatorRef, Boolean(state), () =>
+    refreshPage({
+      beforeReload: () =>
+        savePlace({
+          nav: currentNav,
+          history: navHistory,
+          round,
+          roundBoutId: lastSyncedBoutIdRef.current,
+        } satisfies SavedPlace),
+    }));
 
   // Direction for ScreenTransition's slide animation, from the screen key
   // computed above.
@@ -1130,6 +1168,14 @@ export default function App() {
             {renderScreen(backEntry, true)}
           </div>
         )}
+        <div
+          className="pull-indicator"
+          data-state="idle"
+          ref={pullIndicatorRef}
+          aria-hidden="true"
+        >
+          <RotateCw size={16} strokeWidth={2.25} />
+        </div>
         <main className="app-content" id="main-content" ref={mainContentRef}>
           <ScreenTransition
             screenKey={screenKey}

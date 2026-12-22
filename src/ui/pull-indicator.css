@@ -1,0 +1,46 @@
+/* Follows a pull past the top of a screen; src/hooks/usePullToRefresh.ts sets
+ * --pull, --pull-progress and data-state. Positioned over the content, so it
+ * never changes layout. */
+.pull-indicator {
+  --pull: 0px;
+  --pull-progress: 0;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 10;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  opacity: var(--pull-progress);
+  pointer-events: none;
+  transform: translate(-50%, calc(var(--pull) - 40px));
+}
+
+.pull-indicator svg {
+  transform: rotate(calc(var(--pull-progress) * 270deg));
+}
+
+/* Letting go now refreshes. */
+.pull-indicator[data-state="armed"],
+.pull-indicator[data-state="refreshing"] {
+  color: var(--text);
+}
+
+.pull-indicator[data-state="idle"] {
+  transition: transform 150ms ease, opacity 150ms ease;
+}
+
+.pull-indicator[data-state="refreshing"] svg {
+  animation: pull-refresh-spin 800ms linear infinite;
+}
+
+@keyframes pull-refresh-spin {
+  to {
+    transform: rotate(630deg);
+  }
+}

@@ -28,10 +28,7 @@
    * the page (already unreachable here, .app-content's the only scroller,
    * and body itself carries its own `overscroll-behavior: none`), while
    * still allowing the browser's own rubber-band bounce locally. Pulling
-   * down past the top specifically is blocked in JS instead (see
-   * src/hooks/useBlockPullToTop.ts), so the bounce at the bottom of a list
-   * stays, but pulling down at the top — which reads as "about to trigger
-   * something," with nothing behind it to trigger — doesn't. */
+   * down past the top refreshes the page (src/hooks/usePullToRefresh.ts). */
   overscroll-behavior-y: contain;
   scrollbar-width: none;
 }
