@@ -81,17 +81,25 @@ export function hasEventCompleted(
 }
 
 /**
- * The nearest non-completed event's id out of `listUpcomingEvents()`'s
+ * The nearest event that is not over, by id, out of `listUpcomingEvents()`'s
  * result — which spans a wide past+future window (see espnSchedule.ts's
  * SCHEDULE_LOOKBACK_DAYS, kept for the Past events tab) sorted ascending by
  * start date, so an old completed card can sort before the real
- * current/upcoming one. `undefined` when nothing on the schedule is
- * upcoming or live.
+ * current/upcoming one. ESPN's status alone is not enough: a card it never
+ * marks completed would block every later one. `undefined` when nothing on the
+ * schedule is upcoming or live.
  */
 export function nextUpcomingEventId(
-  events: readonly { eventId: string; status: "upcoming" | "live" | "completed" }[],
+  events: readonly {
+    eventId: string;
+    startsAt: string;
+    status: "upcoming" | "live" | "completed";
+  }[],
+  now: number = Date.now(),
 ): string | undefined {
-  return events.find((event) => event.status !== "completed")?.eventId;
+  return events.find((event) =>
+    !isEventOver(event.startsAt, event.status === "completed", now)
+  )?.eventId;
 }
 
 const LIVE_BOUT_STATUSES = new Set<BoutStatus>(["in-round", "between-rounds"]);

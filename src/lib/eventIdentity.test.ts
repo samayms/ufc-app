@@ -95,31 +95,47 @@ describe("selectFightTabBoutId", () => {
 });
 
 describe("nextUpcomingEventId", () => {
+  const now = Date.parse("2026-12-22T02:30:00Z");
+  const old = "2026-12-05T15:00:00Z";
+  const next = "2027-01-16T22:00:00Z";
+
   it("skips an old completed event that sorts before the real upcoming one", () => {
     expect(
       nextUpcomingEventId([
-        { eventId: "old-completed", status: "completed" },
-        { eventId: "next-up", status: "upcoming" },
-      ]),
+        { eventId: "old-completed", startsAt: old, status: "completed" },
+        { eventId: "next-up", startsAt: next, status: "upcoming" },
+      ], now),
     ).toBe("next-up");
   });
+
+  it.each(["live", "upcoming"] as const)(
+    "skips an event from over 24 hours ago that ESPN still calls %s",
+    (status) => {
+      expect(
+        nextUpcomingEventId([
+          { eventId: "never-closed", startsAt: old, status },
+          { eventId: "next-up", startsAt: next, status: "upcoming" },
+        ], now),
+      ).toBe("next-up");
+    },
+  );
 
   it("returns a live event ahead of a not-yet-started one", () => {
     expect(
       nextUpcomingEventId([
-        { eventId: "old-completed", status: "completed" },
-        { eventId: "tonight", status: "live" },
-        { eventId: "next-week", status: "upcoming" },
-      ]),
+        { eventId: "old-completed", startsAt: old, status: "completed" },
+        { eventId: "tonight", startsAt: "2026-12-21T22:00:00Z", status: "live" },
+        { eventId: "next-week", startsAt: next, status: "upcoming" },
+      ], now),
     ).toBe("tonight");
   });
 
   it("returns undefined when the whole schedule window is completed events", () => {
     expect(
       nextUpcomingEventId([
-        { eventId: "old-1", status: "completed" },
-        { eventId: "old-2", status: "completed" },
-      ]),
+        { eventId: "old-1", startsAt: old, status: "completed" },
+        { eventId: "old-2", startsAt: old, status: "completed" },
+      ], now),
     ).toBeUndefined();
   });
 });

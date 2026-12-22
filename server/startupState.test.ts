@@ -71,7 +71,15 @@ describe("startApp while ESPN refuses the server", () => {
         requests += 1;
         if (requests > refusals && url.includes("fightcenter")) return Response.json(fightcenter["600059185"]);
         if (requests > refusals && url.includes("/ufc/scoreboard")) {
-          return Response.json({ ...scoreboard, events: scoreboard.events.filter(({ id }) => id === "600059185") });
+          // The fixture's own date has passed, and events that began over 24
+          // hours ago are never picked as the next one.
+          const date = new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString();
+          return Response.json({
+            ...scoreboard,
+            events: scoreboard.events
+              .filter(({ id }) => id === "600059185")
+              .map((event) => ({ ...event, date })),
+          });
         }
         return new Response("denied", { status: 403 });
       });

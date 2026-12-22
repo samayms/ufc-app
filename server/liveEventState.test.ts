@@ -106,6 +106,32 @@ describe("loadLiveEventState event selection", () => {
 
     expect(state.event.id).toBe("600000002");
   });
+
+  it("skips an event from over 24 hours ago that ESPN never marked completed", async () => {
+    const staleCard = { ...card(), eventId: "600000001" };
+    const upcomingCard = { ...card(), eventId: "600000002" };
+    const source = fakeScheduleSource([
+      {
+        eventId: "600000001",
+        name: "UFC Fight Night: Never vs. Closed",
+        startsAt: "2026-08-01T20:00:00.000Z",
+        status: "live",
+      },
+      {
+        eventId: "600000002",
+        name: "UFC Fight Night: Gamrot vs. Salkilld",
+        startsAt: "2026-08-08T18:00:00.000Z",
+        status: "upcoming",
+      },
+    ], { "600000001": staleCard, "600000002": upcomingCard });
+
+    const state = await loadLiveEventState({
+      scheduleSource: source,
+      now: () => new Date("2026-08-03T12:00:00Z"),
+    });
+
+    expect(state.event.id).toBe("600000002");
+  });
 });
 
 describe("espnCardToDashboardState outlook wiring", () => {

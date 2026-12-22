@@ -35,6 +35,7 @@ import {
   type EspnScheduledFight,
   type EspnScheduledFighter,
 } from "../src/sources/espnSchedule.ts";
+import { isEventOver } from "../src/lib/eventIdentity.ts";
 
 /** ESPN's free-text weight-class labels, mapped onto the schema's enum. */
 const WEIGHT_CLASS_BY_LABEL: Record<string, WeightClass> = {
@@ -275,12 +276,17 @@ export async function loadLiveEventState(
     // `listUpcomingEvents()` now looks up to `SCHEDULE_LOOKBACK_DAYS` into the
     // past (for the Past events tab) and returns everything in that window
     // sorted ascending by start date, so an old completed card can sort
-    // before the real current/upcoming one. Skip completed events here
-    // unless they just finished, mirroring the `preferredEventIds` review
-    // window above so a restart moments after a card ends still attaches to
-    // its final result instead of jumping straight to next week's event.
+    // before the real current/upcoming one. Skip events that are over (ended,
+    // or began 24 hours ago) unless they just finished, mirroring the
+    // `preferredEventIds` review window above so a restart moments after a
+    // card ends still attaches to its final result instead of jumping
+    // straight to next week's event.
     if (
-      summary.status === "completed" &&
+      isEventOver(
+        summary.startsAt,
+        summary.status === "completed",
+        now.getTime(),
+      ) &&
       !eventWithinReviewWindow(summary.startsAt, now)
     ) {
       continue;

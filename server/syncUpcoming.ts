@@ -19,6 +19,7 @@
 
 import { pathToFileURL } from "node:url";
 
+import { isEventOver } from "../src/lib/eventIdentity.ts";
 import { loadConfig, type CollectorConfig } from "./config.ts";
 import { JsonlStorage } from "./storage.ts";
 import {
@@ -111,6 +112,7 @@ async function loadFixtureCards(): Promise<UpcomingCard[]> {
 export async function loadLiveCards(
   limit: number,
   source: EspnScheduleSource = createEspnScheduleSource(),
+  now: number = Date.now(),
 ): Promise<UpcomingCard[]> {
   const events = await source.listUpcomingEvents();
   // `listUpcomingEvents()` looks up to `SCHEDULE_LOOKBACK_DAYS` into the past
@@ -118,7 +120,9 @@ export async function loadLiveCards(
   // sorted ascending by start date, so old completed cards sort before the
   // real upcoming ones this sync exists to prime. Priming only ever wants
   // what's actually ahead.
-  const upcomingOnly = events.filter((event) => event.status !== "completed");
+  const upcomingOnly = events.filter((event) =>
+    !isEventOver(event.startsAt, event.status === "completed", now)
+  );
   const cards: UpcomingCard[] = [];
 
   for (const event of upcomingOnly.slice(0, limit)) {

@@ -45,6 +45,8 @@ function fakeScheduleSource(
 }
 
 describe("loadLiveCards", () => {
+  const now = Date.parse("2026-08-03T12:00:00Z");
+
   it("skips old completed events even when the schedule query returns them first", async () => {
     const events: EspnScheduledEventSummary[] = [
       {
@@ -65,7 +67,28 @@ describe("loadLiveCards", () => {
       "next-up": card("next-up"),
     });
 
-    const cards = await loadLiveCards(2, source);
+    const cards = await loadLiveCards(2, source, now);
+
+    expect(cards.map((c) => c.espnEventId)).toEqual(["next-up"]);
+  });
+
+  it("skips an event from over 24 hours ago that ESPN never marked completed", async () => {
+    const source = fakeScheduleSource([
+      {
+        eventId: "never-closed",
+        name: "UFC Fight Night: Never vs. Closed",
+        startsAt: "2026-08-01T20:00:00.000Z",
+        status: "live",
+      },
+      {
+        eventId: "next-up",
+        name: "UFC Fight Night: Gamrot vs. Salkilld",
+        startsAt: "2026-08-08T18:00:00.000Z",
+        status: "upcoming",
+      },
+    ], { "never-closed": card("never-closed"), "next-up": card("next-up") });
+
+    const cards = await loadLiveCards(1, source, now);
 
     expect(cards.map((c) => c.espnEventId)).toEqual(["next-up"]);
   });
