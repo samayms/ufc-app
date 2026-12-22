@@ -56,7 +56,7 @@ const upcoming: UpcomingOddsState = {
   status: "ready",
   document: null,
   stale: false,
-  reload: () => undefined,
+  reload: () => undefined, refresh: async () => undefined,
 };
 
 describe("ScheduledFightPreview", () => {
@@ -184,7 +184,7 @@ describe("UpcomingOddsSection loading state", () => {
     const markup = renderToStaticMarkup(
       <UpcomingOddsSection
         fight={LOADING_FIGHT}
-        upcoming={{ status: "loading", document: null, stale: false, reload: () => undefined }}
+        upcoming={{ status: "loading", document: null, stale: false, reload: () => undefined, refresh: async () => undefined }}
       />,
     );
     expect(markup).toContain("skeleton");
@@ -255,7 +255,7 @@ describe("UpcomingOddsSection", () => {
     const upcomingWithDecision: UpcomingOddsState = {
       status: "ready",
       stale: false,
-      reload: () => undefined,
+      reload: () => undefined, refresh: async () => undefined,
       document: {
         version: 1,
         generatedAt: "2026-08-08T00:00:00Z",

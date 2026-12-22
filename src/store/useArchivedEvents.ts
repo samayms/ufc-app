@@ -11,7 +11,7 @@
  * folds it into loading/ready/error state.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { applyPastRounds } from "../lib/pastRounds.ts";
 import type { DashboardState } from "../schema.ts";
 import type { MarketSnapshot } from "../sources/contract.ts";
@@ -36,6 +36,8 @@ export interface ArchivedEventsState {
   events: ArchivedEventSummary[];
   message?: string;
   reload: () => void;
+  /** Fetches again while the current list stays up; keeps it on failure. */
+  refresh: () => Promise<void>;
 }
 
 /**
@@ -54,7 +56,7 @@ export async function fetchArchivedEvents(
 
 export function useArchivedEvents(): ArchivedEventsState {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<ArchivedEventsState, "reload">>({
+  const [state, setState] = useState<Omit<ArchivedEventsState, "reload" | "refresh">>({
     status: "loading",
     events: [],
   });
@@ -85,13 +87,21 @@ export function useArchivedEvents(): ArchivedEventsState {
     };
   }, [attempt]);
 
-  return { ...state, reload: () => setAttempt((current) => current + 1) };
+  return {
+    ...state,
+    reload: () => setAttempt((current) => current + 1),
+    refresh: async () => {
+      setState({ status: "ready", events: await fetchArchivedEvents() });
+    },
+  };
 }
 
 export interface ArchivedEventState {
   status: "idle" | "loading" | "ready" | "error";
   data: ArchivedDashboardState | null;
   message?: string;
+  /** Fetches again while the current event stays up; keeps it on failure. */
+  refresh: () => Promise<void>;
 }
 
 export interface ArchivedDashboardState extends DashboardState {
@@ -136,10 +146,12 @@ export async function fetchArchivedEvent(
 }
 
 export function useArchivedEvent(eventId: string | null): ArchivedEventState {
-  const [state, setState] = useState<ArchivedEventState>({
+  const [state, setState] = useState<Omit<ArchivedEventState, "refresh">>({
     status: "idle",
     data: null,
   });
+  const openEventId = useRef(eventId);
+  openEventId.current = eventId;
 
   useEffect(() => {
     if (eventId === null) {
@@ -172,5 +184,13 @@ export function useArchivedEvent(eventId: string | null): ArchivedEventState {
     };
   }, [eventId]);
 
-  return state;
+  return {
+    ...state,
+    refresh: async () => {
+      if (eventId === null) return;
+      const data = await fetchArchivedEvent(eventId);
+      // The reader may have opened another event while this one loaded.
+      if (openEventId.current === eventId) setState({ status: "ready", data });
+    },
+  };
 }

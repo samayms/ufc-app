@@ -4,7 +4,7 @@
  * SourceConfig here, nothing else.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BoutView, DashboardState, OddsSnapshot } from "../schema.ts";
 import { marketMovesForBout } from "../lib/oddsMath.ts";
 import type { SourceConfig } from "../sources/contract.ts";
@@ -35,6 +35,8 @@ export interface DashboardLoadState {
   collector?: CollectorSnapshot;
   message?: string;
   reload: () => void;
+  /** Loads everything again while the current card stays on screen. */
+  refresh: () => Promise<void>;
 }
 
 export async function assembleDashboard(): Promise<DashboardState> {
@@ -202,9 +204,33 @@ export function resolveDashboardData(
   return hasReceivedLiveData || !allowFixtureFallback ? null : fixture;
 }
 
+type DashboardData = Omit<DashboardLoadState, "reload" | "refresh">;
+
+/**
+ * A refresh starts a new collector connection, which has no card until it has
+ * loaded one. Until then the card on screen stays, and only the connection
+ * status changes, so a refresh with no signal never blanks the app.
+ */
+export function keepCardWhileRefreshing(
+  current: DashboardData,
+  snapshot: CollectorSnapshot,
+): DashboardData {
+  const collector = {
+    ...(current.collector ?? snapshot),
+    connection: snapshot.connection,
+  };
+  return {
+    ...current,
+    stale: collectorSnapshotIsStale(collector),
+    collector,
+  };
+}
+
 export function useDashboard(): DashboardLoadState {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<DashboardLoadState, "reload">>({
+  // Set by `refresh` for the next run of the effect below, which takes it.
+  const pendingRefresh = useRef<(() => void) | null>(null);
+  const [state, setState] = useState<DashboardData>({
     status: "loading",
     data: null,
     stale: false,
@@ -213,8 +239,12 @@ export function useDashboard(): DashboardLoadState {
   useEffect(() => {
     let cancelled = false;
     const demo = dashboardDemoState(window.location.search);
-    setState({ status: "loading", data: null, stale: false });
+    const finishRefresh = pendingRefresh.current;
+    pendingRefresh.current = null;
+    const refreshing = finishRefresh !== null;
+    if (!refreshing) setState({ status: "loading", data: null, stale: false });
 
+    if (demo === "loading" || demo === "error") finishRefresh?.();
     if (demo === "loading") {
       return () => {
         cancelled = true;
@@ -243,21 +273,30 @@ export function useDashboard(): DashboardLoadState {
           demo === "default" &&
           !collectorDisabled(window.location.search);
         const allowFixtureFallback = !import.meta.env.PROD;
-        setState({
-          status:
-            collectorEnabled && !allowFixtureFallback ? "loading" : "ready",
-          data:
-            collectorEnabled && !allowFixtureFallback ? null : fixture,
-          stale: demo === "stale",
-        });
+        if (!refreshing || !collectorEnabled) {
+          setState({
+            status:
+              collectorEnabled && !allowFixtureFallback ? "loading" : "ready",
+            data:
+              collectorEnabled && !allowFixtureFallback ? null : fixture,
+            stale: demo === "stale",
+          });
+        }
 
-        if (!collectorEnabled) return;
+        if (!collectorEnabled) {
+          finishRefresh?.();
+          return;
+        }
 
         const collector = createCollectorClient();
         let hasReceivedLiveData = false;
         const unsubscribe = collector.subscribe((snapshot) => {
           if (cancelled) return;
           if (snapshot.dashboard !== null) hasReceivedLiveData = true;
+          if (refreshing && !hasReceivedLiveData) {
+            setState((current) => keepCardWhileRefreshing(current, snapshot));
+            return;
+          }
           const data = resolveDashboardData(
             fixture,
             snapshot,
@@ -278,10 +317,14 @@ export function useDashboard(): DashboardLoadState {
           unsubscribe();
           collector.close();
         };
-        void collector.start();
+        void collector.start().finally(() => finishRefresh?.());
       })
       .catch((error: unknown) => {
         if (cancelled) return;
+        if (refreshing) {
+          finishRefresh();
+          return;
+        }
         setState({
           status: "error",
           data: null,
@@ -296,11 +339,18 @@ export function useDashboard(): DashboardLoadState {
     return () => {
       cancelled = true;
       closeCollector?.();
+      finishRefresh?.();
     };
   }, [attempt]);
 
   return {
     ...state,
     reload: () => setAttempt((current) => current + 1),
+    refresh: () =>
+      new Promise<void>((resolve) => {
+        pendingRefresh.current?.();
+        pendingRefresh.current = resolve;
+        setAttempt((current) => current + 1);
+      }),
   };
 }

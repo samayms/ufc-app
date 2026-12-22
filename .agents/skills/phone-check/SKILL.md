@@ -29,8 +29,9 @@ you could not try.
 
 1. Bottom bar: fully visible, above the home bar, on a short and a long screen.
 2. Top: nothing under the notch or Dynamic Island.
-3. Scroll to both ends. Pulling past the top and letting go refreshes and comes
-   back to the same screen; a short pull does nothing. The bottom may bounce.
+3. Scroll to both ends. Pulling past the top and letting go shows a spinner,
+   then slides back to the same screen with no loading screen; a short pull does
+   nothing. The bottom may bounce.
 4. Swipe back from the left edge, let go early, then complete it. The screen
    underneath is the right one, and nothing jumps when it finishes. Only touches
    starting within 24px of the edge count (`src/lib/swipeGesture.ts`).

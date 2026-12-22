@@ -28,7 +28,7 @@
    * the page (already unreachable here, .app-content's the only scroller,
    * and body itself carries its own `overscroll-behavior: none`), while
    * still allowing the browser's own rubber-band bounce locally. Pulling
-   * down past the top refreshes the page (src/hooks/usePullToRefresh.ts). */
+   * down past the top refreshes the data (src/hooks/usePullToRefresh.ts). */
   overscroll-behavior-y: contain;
   scrollbar-width: none;
 }

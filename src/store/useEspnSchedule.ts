@@ -22,11 +22,13 @@ export interface UpcomingEspnEventsState {
   events: EspnScheduledEventSummary[];
   message?: string;
   reload: () => void;
+  /** Fetches again while the current list stays up; keeps it on failure. */
+  refresh: () => Promise<void>;
 }
 
 export function useUpcomingEspnEvents(): UpcomingEspnEventsState {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<UpcomingEspnEventsState, "reload">>(
+  const [state, setState] = useState<Omit<UpcomingEspnEventsState, "reload" | "refresh">>(
     { status: "loading", events: [] },
   );
 
@@ -57,7 +59,14 @@ export function useUpcomingEspnEvents(): UpcomingEspnEventsState {
     };
   }, [attempt]);
 
-  return { ...state, reload: () => setAttempt((current) => current + 1) };
+  return {
+    ...state,
+    reload: () => setAttempt((current) => current + 1),
+    refresh: async () => {
+      const events = await scheduleSource.listUpcomingEvents({ fresh: true });
+      setState({ status: "ready", events });
+    },
+  };
 }
 
 export interface EspnCardState {

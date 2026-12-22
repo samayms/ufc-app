@@ -41,7 +41,7 @@ function upcomingState(
     status: "ready",
     document: oddsDocument,
     stale: false,
-    reload: () => undefined,
+    reload: () => undefined, refresh: async () => undefined,
   };
 }
 

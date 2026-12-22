@@ -28,6 +28,8 @@ export interface UpcomingOddsState {
   stale: boolean;
   message?: string;
   reload: () => void;
+  /** Like `reload`, but settles once the new document is in. */
+  refresh: () => Promise<void>;
 }
 
 export interface UseUpcomingOddsOptions {
@@ -79,7 +81,7 @@ export function resolveUpcomingOddsState(
     | { ok: true; document: UpcomingOddsDocument | null }
     | { ok: false; error: unknown },
   lastGood: UpcomingOddsDocument | null,
-): Omit<UpcomingOddsState, "reload"> {
+): Omit<UpcomingOddsState, "reload" | "refresh"> {
   if (attempt.ok) {
     return { status: "ready", document: attempt.document, stale: false };
   }
@@ -97,7 +99,7 @@ export function resolveUpcomingOddsState(
 export function useUpcomingOdds(
   options: UseUpcomingOddsOptions = {},
 ): UpcomingOddsState {
-  const [state, setState] = useState<Omit<UpcomingOddsState, "reload">>({
+  const [state, setState] = useState<Omit<UpcomingOddsState, "reload" | "refresh">>({
     status: "loading",
     document: null,
     stale: false,
@@ -142,5 +144,14 @@ export function useUpcomingOdds(
     setAttempt((current) => current + 1);
   }, []);
 
-  return { ...state, reload };
+  const refresh = async () => {
+    const document = await fetchUpcomingOddsDocument(
+      upcomingOddsUrl(baseUrl),
+      fetchImpl ?? ((input, init) => globalThis.fetch(input, init)),
+    );
+    lastGood.current = document;
+    setState(resolveUpcomingOddsState({ ok: true, document }, document));
+  };
+
+  return { ...state, reload, refresh };
 }

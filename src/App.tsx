@@ -10,8 +10,6 @@ import { FightSummary } from "./ui/FightSummary.tsx";
 import { RotateCw } from "lucide-react";
 import { useSwipeBack } from "./hooks/useSwipeBack.ts";
 import { usePullToRefresh } from "./hooks/usePullToRefresh.ts";
-import { refreshPage } from "./lib/refreshPage.ts";
-import { savePlace, takePlace } from "./lib/savedPlace.ts";
 import { LiveStatsPanel } from "./ui/LiveStatsPanel.tsx";
 import { LoadingSplash } from "./ui/LoadingSplash.tsx";
 import { MarketStrip } from "./ui/MarketStrip.tsx";
@@ -176,18 +174,6 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-interface SavedPlace {
-  nav: NavEntry;
-  history: NavEntry[];
-  round: RoundSelection;
-  /** The fight `round` belongs to; `nav.selected` is null on the default one. */
-  roundBoutId: string | null;
-}
-
-// The screen a pull-to-refresh left from. Read once per page load, outside the
-// component, because reading it also clears it.
-const restoredPlace = takePlace<SavedPlace>();
-
 export default function App() {
   const dashboard = useDashboard();
   const state = dashboard.data;
@@ -218,25 +204,17 @@ export default function App() {
       },
     );
   };
-  const [selected, setSelected] = useState<string | null>(
-    restoredPlace?.nav.selected ?? null,
-  );
-  const [tab, setTab] = useState<AppTab>(restoredPlace?.nav.tab ?? "fight");
-  const [section, setSection] = useState<FightSection>(
-    restoredPlace?.nav.section ?? "summary",
-  );
-  const [round, setRound] = useState<RoundSelection>(
-    restoredPlace?.round ?? 1,
-  );
+  const [selected, setSelected] = useState<string | null>(null);
+  const [tab, setTab] = useState<AppTab>("fight");
+  const [section, setSection] = useState<FightSection>("summary");
+  const [round, setRound] = useState<RoundSelection>(1);
   // null = the Event tab's top-level events list; the current event's own id
   // or an ESPN event id = drilled into that one event's fight list.
   const [scheduleSelection, setScheduleSelection] = useState<string | null>(
-    restoredPlace?.nav.scheduleSelection ?? null,
+    null,
   );
   const [selectedFutureFight, setSelectedFutureFight] =
-    useState<EspnScheduledFight | null>(
-      restoredPlace?.nav.selectedFutureFight ?? null,
-    );
+    useState<EspnScheduledFight | null>(null);
   // Screens already visited, oldest first — the back stack. Every navigation
   // that changes which screen is showing records the one being left (see
   // navigateTo), so back restores an actual previously-seen screen instead
@@ -244,9 +222,7 @@ export default function App() {
   // re-derivation is what made a bottom-nav Fight tap (which jumps to the
   // most recently completed bout) lose the fight you were reading: the only
   // record of it was the very state the jump overwrote.
-  const [navHistory, setNavHistory] = useState<NavEntry[]>(
-    restoredPlace?.history ?? [],
-  );
+  const [navHistory, setNavHistory] = useState<NavEntry[]>([]);
   const mainContentRef = useRef<HTMLElement>(null);
   // The swipe-back "underlay" — a live, already-rendered preview of the
   // screen a back gesture leads to, kept positioned just off-screen so it's
@@ -319,9 +295,7 @@ export default function App() {
   // See nextRoundSync above for why this can't just be a dependency-array
   // tweak: `state` still has to be read fresh on every fire to resolve the
   // current bout id and its view.
-  const lastSyncedBoutIdRef = useRef<string | null>(
-    restoredPlace?.roundBoutId ?? null,
-  );
+  const lastSyncedBoutIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!state) return;
     const active = state.event.bouts.find(
@@ -454,15 +428,13 @@ export default function App() {
 
   useSwipeBack(mainContentRef, swipeBackHandler, underlayRef);
   usePullToRefresh(mainContentRef, pullIndicatorRef, Boolean(state), () =>
-    refreshPage({
-      beforeReload: () =>
-        savePlace({
-          nav: currentNav,
-          history: navHistory,
-          round,
-          roundBoutId: lastSyncedBoutIdRef.current,
-        } satisfies SavedPlace),
-    }));
+    Promise.allSettled([
+      dashboard.refresh(),
+      upcomingEspn.refresh(),
+      archivedEvents.refresh(),
+      savedArchivedEvent.refresh(),
+      upcomingOdds.refresh(),
+    ]));
 
   // Direction for ScreenTransition's slide animation, from the screen key
   // computed above.

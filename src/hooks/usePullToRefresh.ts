@@ -1,12 +1,26 @@
 import { useEffect, useRef } from "react";
 import { createPullTracker, PULL_THRESHOLD_PX } from "../lib/pullToRefresh.ts";
 
+/** The gap kept open for the spinner while refreshing. */
+const HOLD_PX = 56;
+const SETTLE_MS = 200;
+/** Long enough to read as a refresh when the data comes back at once. */
+const MIN_SPIN_MS = 600;
+/** Lets go of the screen when a source is slow; its data still arrives. */
+const MAX_SPIN_MS = 10_000;
+
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /**
- * Pulling `ref`'s scrollable element down past its top and letting go calls
- * `onRefresh`, which resolves false when it could not refresh; the icon then
- * goes away and pulling works again. The bounce at the bottom is left alone. `indicatorRef` names
- * the icon that follows the pull; it is styled directly, not through React
+ * Pulling `ref`'s scrollable element down past its top opens a gap with a
+ * spinner in it. Letting go far enough down calls `onRefresh`, holds the gap
+ * until that settles, then slides the same screen back up. The bounce at the
+ * bottom is left alone. Both elements are styled directly, not through React
  * state, so a pull does not re-render the whole app on every frame.
+ *
+ * The screen is moved with `translate`, not `transform`, because useSwipeBack
+ * owns this element's `transform` and clears it when any touch ends.
  *
  * `ready` must flip from false to true once the elements have mounted. A ref
  * object's identity never changes, so without it an effect that first ran
@@ -16,7 +30,7 @@ export function usePullToRefresh(
   ref: React.RefObject<HTMLElement | null>,
   indicatorRef: React.RefObject<HTMLElement | null>,
   ready: boolean,
-  onRefresh: () => Promise<boolean>,
+  onRefresh: () => Promise<unknown>,
 ): void {
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
@@ -28,15 +42,47 @@ export function usePullToRefresh(
 
     const tracker = createPullTracker();
     let refreshing = false;
+    let closed = false;
+    let shiftedBy = 0;
 
-    const show = (pull: number) => {
-      indicator.style.setProperty("--pull", `${pull}px`);
-      indicator.style.setProperty("--pull-progress", String(Math.min(pull / PULL_THRESHOLD_PX, 1)));
-      indicator.dataset.state = pull === 0
-        ? "idle"
-        : pull >= PULL_THRESHOLD_PX
-          ? "armed"
-          : "pulling";
+    const showIndicator = (gap: number, state: string) => {
+      indicator.style.setProperty("--pull", `${gap}px`);
+      indicator.style.setProperty(
+        "--pull-progress",
+        String(Math.min(gap / PULL_THRESHOLD_PX, 1)),
+      );
+      indicator.dataset.state = state;
+    };
+    const moveScreen = (px: number, animate: boolean) => {
+      el.style.setProperty("translate", px === 0 ? "none" : `0 ${px}px`);
+      // Not a CSS transition: useSwipeBack writes `transition` on this element.
+      if (animate) {
+        el.animate(
+          [{ translate: `0 ${shiftedBy}px` }, { translate: `0 ${px}px` }],
+          { duration: SETTLE_MS, easing: "ease-out" },
+        );
+      }
+      shiftedBy = px;
+    };
+
+    const settle = () => {
+      if (shiftedBy !== 0) moveScreen(0, true);
+      showIndicator(0, "idle");
+    };
+
+    const refresh = async () => {
+      refreshing = true;
+      moveScreen(HOLD_PX, true);
+      showIndicator(HOLD_PX, "refreshing");
+      await Promise.all([
+        wait(MIN_SPIN_MS),
+        Promise.race([
+          onRefreshRef.current().catch(() => undefined),
+          wait(MAX_SPIN_MS),
+        ]),
+      ]);
+      refreshing = false;
+      if (!closed) settle();
     };
 
     const handleTouchStart = (e: TouchEvent) => {
@@ -57,27 +103,23 @@ export function usePullToRefresh(
         el.scrollTop,
       );
       if (block && e.cancelable) e.preventDefault();
-      show(pull);
+      // A negative scrollTop is iOS already moving the screen by itself.
+      const shift = el.scrollTop < 0 ? 0 : pull;
+      if (shift !== shiftedBy) moveScreen(shift, false);
+      showIndicator(
+        pull,
+        pull === 0 ? "idle" : pull >= PULL_THRESHOLD_PX ? "armed" : "pulling",
+      );
     };
     const handleTouchEnd = () => {
       if (refreshing) return;
-      if (!tracker.end()) {
-        show(0);
-        return;
-      }
-      refreshing = true;
-      show(PULL_THRESHOLD_PX);
-      indicator.dataset.state = "refreshing";
-      void onRefreshRef.current().catch(() => false).then((refreshed) => {
-        if (refreshed) return;
-        refreshing = false;
-        show(0);
-      });
+      if (tracker.end()) void refresh();
+      else settle();
     };
     const handleTouchCancel = () => {
       if (refreshing) return;
       tracker.cancel();
-      show(0);
+      settle();
     };
 
     el.addEventListener("touchstart", handleTouchStart, { passive: true });
@@ -85,6 +127,9 @@ export function usePullToRefresh(
     el.addEventListener("touchend", handleTouchEnd, { passive: true });
     el.addEventListener("touchcancel", handleTouchCancel, { passive: true });
     return () => {
+      closed = true;
+      moveScreen(0, false);
+      showIndicator(0, "idle");
       el.removeEventListener("touchstart", handleTouchStart);
       el.removeEventListener("touchmove", handleTouchMove);
       el.removeEventListener("touchend", handleTouchEnd);

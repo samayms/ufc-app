@@ -1,6 +1,6 @@
 /* Follows a pull past the top of a screen; src/hooks/usePullToRefresh.ts sets
- * --pull, --pull-progress and data-state. Positioned over the content, so it
- * never changes layout. */
+ * --pull, --pull-progress and data-state. Sits in the middle of the gap the
+ * pull opens, and is out of the flow, so it never changes layout. */
 .pull-indicator {
   --pull: 0px;
   --pull-progress: 0;
@@ -18,7 +18,7 @@
   color: var(--text-muted);
   opacity: var(--pull-progress);
   pointer-events: none;
-  transform: translate(-50%, calc(var(--pull) - 40px));
+  transform: translate(-50%, calc(var(--pull) / 2 - 16px));
 }
 
 .pull-indicator svg {
@@ -31,8 +31,9 @@
   color: var(--text);
 }
 
-.pull-indicator[data-state="idle"] {
-  transition: transform 150ms ease, opacity 150ms ease;
+.pull-indicator[data-state="idle"],
+.pull-indicator[data-state="refreshing"] {
+  transition: transform 200ms ease-out, opacity 200ms ease-out;
 }
 
 .pull-indicator[data-state="refreshing"] svg {

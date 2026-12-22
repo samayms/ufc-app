@@ -706,6 +706,20 @@ describe("createEspnScheduleSource", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it("fetches the schedule again for a refresh, and caches the new list", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(scoreboardFixture));
+    const source = createEspnScheduleSource({
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: () => new Date("2026-07-28T00:00:00Z"),
+    });
+
+    await source.listUpcomingEvents();
+    await source.listUpcomingEvents({ fresh: true });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await source.listUpcomingEvents();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("requests a 300-day lookback (for Past events) within ESPN's inclusive 366-day cap", async () => {
     const currentTime = new Date("2026-07-28T00:00:00Z");
     const fetchImpl = vi.fn(async () => jsonResponse(scoreboardFixture));

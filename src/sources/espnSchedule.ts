@@ -97,7 +97,10 @@ export interface EspnScheduledCard {
 }
 
 export interface EspnScheduleSource {
-  listUpcomingEvents(): Promise<EspnScheduledEventSummary[]>;
+  /** `fresh` skips the cached list, for a refresh the reader asked for. */
+  listUpcomingEvents(
+    options?: { fresh?: boolean },
+  ): Promise<EspnScheduledEventSummary[]>;
   getCard(eventId: string): Promise<EspnScheduledCard | null>;
 }
 
@@ -1294,9 +1297,13 @@ export function createEspnScheduleSource(options?: {
   }
 
   return {
-    async listUpcomingEvents() {
+    async listUpcomingEvents(options) {
       const nowMs = now().getTime();
-      if (eventListEntry !== undefined && eventListEntry.expiresAt > nowMs) {
+      if (
+        options?.fresh !== true &&
+        eventListEntry !== undefined &&
+        eventListEntry.expiresAt > nowMs
+      ) {
         return eventListEntry.value;
       }
       if (eventListInFlight !== undefined) {
