@@ -293,6 +293,37 @@ describe.skipIf(!localhostAvailable)(
     expect(bout?.status).toBe("between-rounds");
   });
 
+  it("sends phones only the current card's rounds and prices, not past events'", async () => {
+    const storage = new MemoryStorage();
+    const takenAt = "2026-07-28T00:00:00.000Z";
+    for (const boutId of ["bout-main", "past-bout"]) {
+      await storage.append("unified-rounds", {
+        version: 1,
+        record: {
+          boutId, round: 1, detectedEndedAt: takenAt, endingSignal: "period_transition",
+          marketAtEnd: {}, provisional: false, finalizedAt: takenAt,
+        },
+      });
+      await storage.append("market-snapshots", {
+        version: 1,
+        snapshot: {
+          source: "kalshi", boutId, round: 1, boundaryType: "confirmed", takenAt, fresh: true,
+          outcomes: [{ marketType: "fight-winner", outcome: "Red", bid: 0.4, ask: 0.6, receivedAt: takenAt, stale: false }],
+        },
+      });
+    }
+    const { collector, port } = await startCollector(storage);
+    const client = await connectSse(port);
+    const streamed = (await client.nextEvent()).data as Record<string, { boutId: string }[]>;
+    const fetched = await (await fetch(`http://127.0.0.1:${port}/api/bootstrap`)).json() as typeof streamed;
+    for (const opening of [streamed, fetched]) {
+      expect(opening.unifiedRounds!.map(({ boutId }) => boutId)).toEqual(["bout-main"]);
+      expect(opening.marketSnapshots!.map(({ boutId }) => boutId)).toEqual(["bout-main"]);
+    }
+    // The server itself keeps everything.
+    expect(collector.getBootstrap().unifiedRounds).toHaveLength(2);
+  });
+
   it("sends a normalized last-known-state bootstrap", async () => {
     const { port } = await startCollector();
     const client = await connectSse(port);

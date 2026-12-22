@@ -884,14 +884,20 @@ export async function createCollector(
     metrics: healthRegistry.getMetrics(),
     alerts: healthRegistry.getAlerts(),
   });
+  // Rounds and price snapshots are kept for every past event, and phones load
+  // those from /api/archived-events. Sending them here made each opening
+  // nearly 2 MB, twice, and larger after every event.
   const getClientBootstrap = (): ClientBootstrap => {
+    const currentBouts = new Set(state?.event.bouts.map((bout) => bout.id));
     return {
       state,
       boutMappings: boutMappings?.getAll() ?? [],
       health: healthRegistry.getHealth(),
       lifecycleObservations: [...latestLifecycleObservations.values()],
-      unifiedRounds: roundStats?.getUnifiedRounds() ?? [],
-      marketSnapshots: tickStore?.getSnapshots() ?? [],
+      unifiedRounds: (roundStats?.getUnifiedRounds() ?? [])
+        .filter((round) => currentBouts.has(round.boutId)),
+      marketSnapshots: (tickStore?.getSnapshots() ?? [])
+        .filter((snapshot) => currentBouts.has(snapshot.boutId)),
       latestMarkets: tickStore?.getLatest() ?? [],
     };
   };
@@ -1357,7 +1363,7 @@ export async function createCollector(
             applyDiscoveredOutlooks(discovered.outlooks);
             state = loaded;
             await persistCollectorState(loaded);
-            await push.publish("bootstrap", getBootstrap());
+            await push.publish("bootstrap", getClientBootstrap());
           },
           onError: (stage, error) => {
             console.warn(

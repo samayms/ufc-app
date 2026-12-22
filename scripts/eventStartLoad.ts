@@ -12,6 +12,14 @@
  * burst left, and to probe health from outside with Fly's 5s limit. This Mac's
  * cores are faster than Fly's, so a pass here is not proof for production.
  *
+ * With --throttle, viewers connect from outside the server process:
+ *   --viewers 200   phones that all open the app at once, then keep dropping
+ *                   and reconnecting (each stays 3-10s)
+ *   --stalled 50    phones on a dead signal, connected but never reading
+ *   --late          the current card already has a whole night of rounds and
+ *                   prices, which every phone downloads when it opens
+ *   --rounds 5      round ends spread over the run
+ *
  * Exits non-zero if the newest price for any market is not saved or not sent,
  * if prices end up marked stale, if /api/health is slow, or if the backlog takes too long to clear.
  */
@@ -39,6 +47,10 @@ const { values } = parseArgs({
     clients: { type: "string", default: "4" },
     markets: { type: "string", default: "26" },
     history: { type: "string", default: "0" },
+    viewers: { type: "string", default: "0" },
+    stalled: { type: "string", default: "0" },
+    rounds: { type: "string", default: "1" },
+    late: { type: "boolean", default: false },
     throttle: { type: "boolean", default: false },
   },
 });
@@ -48,6 +60,9 @@ const freshness = Number(values.freshness);
 const clientCount = Number(values.clients);
 const marketCount = Number(values.markets);
 const history = Number(values.history);
+const viewerCount = Number(values.viewers);
+const stalledCount = Number(values.stalled);
+const roundCount = Number(values.rounds);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class FakeSocket implements MarketSocket {
@@ -73,14 +88,89 @@ class FakeSocket implements MarketSocket {
   onError() { return () => undefined; }
 }
 
+if (!values.throttle && viewerCount + stalledCount > 0 && process.env.LOAD_TEST_THROTTLED !== "1") throw new Error("--viewers and --stalled need --throttle");
 if (values.throttle) await runThrottled();
+
+interface ViewerStats {
+  openMs: number[];
+  lagMs: number[];
+  failures: number;
+  /** Phones that opened at least once, and that have seen a price. */
+  opened: Set<number>;
+  priced: Set<number>;
+  /** When each opening still in progress began. */
+  opening: Map<number, number>;
+  /** When each phone now watching last heard anything. */
+  heard: Map<number, number>;
+  stalled: number;
+  /** Size of the data the app downloads when it opens. */
+  openBytes: number;
+}
+
+/** One phone: opens the app, watches for a while, drops, comes back. */
+async function watch(id: number, port: number, stats: ViewerStats, isOver: () => boolean): Promise<void> {
+  while (!isOver()) {
+    const began = performance.now();
+    stats.opening.set(id, began);
+    // The app loads its first screen this way, then opens the stream.
+    const loaded = await fetch(`http://127.0.0.1:${port}/api/bootstrap`, { signal: AbortSignal.timeout(10_000) })
+      .then(async (response) => { stats.openBytes = (await response.arrayBuffer()).byteLength; return response.ok; })
+      .catch(() => false);
+    if (isOver()) return;
+    if (!loaded) { stats.failures += 1; await sleep(200); continue; }
+    await new Promise<void>((resolve) => {
+      let opened = false;
+      let left = false;
+      const finish = () => { left = true; stats.heard.delete(id); clearTimeout(limit); clearTimeout(stay); request.destroy(); resolve(); };
+      let stay: ReturnType<typeof setTimeout> | undefined;
+      const limit = setTimeout(() => {
+        if (!opened && !isOver()) stats.failures += 1;
+        finish();
+      }, 10_000);
+      const dropped = () => {
+        if (left) return;
+        if (!isOver()) stats.failures += 1;
+        finish();
+      };
+      const request = get(`http://127.0.0.1:${port}/api/events`, { agent: false }, (response) => {
+        let text = "";
+        response.on("error", dropped).on("end", dropped);
+        response.setEncoding("utf8").on("data", (chunk: string) => {
+          if (left) return;
+          text += chunk;
+          stats.heard.set(id, performance.now());
+          const frames = text.split("\n\n");
+          text = frames.pop() ?? "";
+          if (!opened && frames.length > 0) {
+            opened = true;
+            clearTimeout(limit);
+            stats.openMs.push(performance.now() - began);
+            stats.opened.add(id);
+            stats.opening.delete(id);
+            stay = setTimeout(finish, 3_000 + Math.random() * 7_000);
+          }
+          const newest = /"kind":"market-tick".*"receivedAt":"([^"]+)"/.exec(frames.at(-1) ?? "")?.[1];
+          if (newest !== undefined) {
+            stats.lagMs.push(Date.now() - Date.parse(newest));
+            stats.priced.add(id);
+          }
+        });
+      }).on("error", dropped);
+    });
+    await sleep(200);
+  }
+}
+
+function percentile(list: number[], share: number): number {
+  return Math.round([...list].sort((a, b) => a - b)[Math.floor((list.length - 1) * share)] ?? 0);
+}
 
 /** Runs this script in a child process that only gets 10ms of every 80ms. */
 async function runThrottled(): Promise<never> {
   const child = spawn(
     process.execPath,
     [...process.execArgv, import.meta.filename, ...process.argv.slice(2).filter((arg) => arg !== "--throttle")],
-    { stdio: ["ignore", "pipe", "inherit"] },
+    { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, LOAD_TEST_THROTTLED: "1" } },
   );
   let port: number | undefined;
   let running = true;
@@ -91,15 +181,35 @@ async function runThrottled(): Promise<never> {
     if (match) { 
       port = Number(match[1]);
       ready = true;
+      startViewers(port);
       deadline = setTimeout(() => {
         console.log("FAIL: backlog did not clear before the time limit");
         child.kill("SIGKILL");
       }, (seconds + 30) * 1_000);
     }
-    if (text.includes("LOAD_END")) ready = false;
+    if (text.includes("LOAD_END")) {
+      ready = false;
+      const now = performance.now();
+      slowestPending = Math.max(0, ...[...viewers.opening.values()].map((began) => now - began));
+      quietest = Math.max(0, ...[...viewers.heard.values()].map((at) => now - at));
+    }
   });
   const exit = new Promise<number>((resolve) => child.on("exit", (code) => { running = false; resolve(code ?? 1); }));
   let deadline: ReturnType<typeof setTimeout> | undefined;
+  const viewers: ViewerStats = { openMs: [], lagMs: [], failures: 0, openBytes: 0, stalled: 0,
+    opened: new Set(), priced: new Set(), opening: new Map(), heard: new Map() };
+  // Measured when the load ends, while phones are still connected.
+  let slowestPending = 0;
+  let quietest = 0;
+  const startViewers = (openPort: number) => {
+    for (let index = 0; index < viewerCount; index += 1) void watch(index, openPort, viewers, () => !ready);
+    for (let index = 0; index < stalledCount; index += 1) {
+      get(`http://127.0.0.1:${openPort}/api/events`, { agent: false }, (response) => {
+        viewers.stalled += 1;
+        response.on("error", () => undefined).pause();
+      }).on("error", () => undefined);
+    }
+  };
   const checks: number[] = [];
   const health = (async () => {
     while (running) {
@@ -125,7 +235,17 @@ async function runThrottled(): Promise<never> {
   const timedOut = checks.filter((ms) => ms === Infinity).length;
   const answered = checks.filter((ms) => ms !== Infinity);
   console.log(`Fly-style health checks: ${checks.length}, timed out: ${timedOut}, slowest answered: ${Math.round(Math.max(0, ...answered))}ms`);
-  const bad = code !== 0 || timedOut > 0 || checks.length === 0;
+  const openSlowest = Math.round(Math.max(percentile(viewers.openMs, 1), slowestPending));
+  const lag95 = percentile(viewers.lagMs, 0.95);
+  if (viewerCount > 0) {
+    console.log(`Viewers: ${viewerCount} (+${viewers.stalled} stalled), ${viewers.opened.size} got in, ${viewers.priced.size} got prices, opened ${viewers.openMs.length} times (${Math.round(viewers.openBytes / 1024)} KB), ` +
+      `median ${percentile(viewers.openMs, 0.5)}ms, slowest ${openSlowest}ms, failed ${viewers.failures}, ` +
+      `price delay median ${percentile(viewers.lagMs, 0.5)}ms, 95% under ${lag95}ms, longest silence ${Math.round(quietest)}ms`);
+  }
+  const viewersBad = viewerCount > 0 &&
+    (viewers.failures > 0 || viewers.opened.size < viewerCount || viewers.priced.size < viewerCount ||
+      viewers.stalled < stalledCount || openSlowest > 5_000 || lag95 > 3_000 || quietest > 3_000);
+  const bad = code !== 0 || timedOut > 0 || checks.length === 0 || viewersBad;
   console.log(bad ? "THROTTLED FAIL" : "THROTTLED PASS");
   process.exit(bad ? 1 : 0);
 }
@@ -150,6 +270,32 @@ try {
       `${JSON.stringify({ version: 1, source: "polymarket", fresh: true, changedAt: new Date(start + index * 1_000).toISOString() })}\n`,
     ).join(""),
   );
+
+  // Rounds and price snapshots kept from past events, at December 2026's size.
+  const past = new Date(start).toISOString();
+  const state = await loadFixtureState();
+  // One card leaves about 37 rounds and 114 price snapshots behind.
+  const place = (index: number, perCard: number) => values.late && index < perCard
+    ? { boutId: state.event.bouts[0]!.id, round: index + 1 }
+    : { boutId: `past-${index}`, round: 1 };
+  const pastSnapshot = (index: number, perCard: number) => ({
+    source: "polymarket", ...place(index, perCard), boundaryType: "confirmed", takenAt: past, fresh: false,
+    outcomes: ["Red Fighter", "Blue Fighter"].map((outcome) => ({
+      marketType: "fight-winner", outcome, bid: 0.4, ask: 0.6, impliedProbability: 0.5,
+      depth: { bids: Array(40).fill(0.4), asks: Array(40).fill(0.6) }, receivedAt: past, stale: true,
+    })),
+  });
+  await writeFile(join(directory, "market-snapshots.jsonl"), Array.from({ length: 570 }, (_, index) =>
+    `${JSON.stringify({ version: 1, snapshot: pastSnapshot(index, 114) })}\n`).join(""));
+  await writeFile(join(directory, "unified-rounds.jsonl"), Array.from({ length: 190 }, (_, index) =>
+    `${JSON.stringify({ version: 1, record: {
+      ...place(index, 37), detectedEndedAt: past, endingSignal: "period_transition", provisional: false, finalizedAt: past,
+      marketAtEnd: { polymarket: pastSnapshot(index, 37), kalshi: { ...pastSnapshot(index, 37), source: "kalshi" } },
+      sherdog: {
+        ...place(index, 37), commentary: "Red controlled the round. ".repeat(70), scorerCards: [],
+        sourceUrl: "https://example.com/round", fetchedAt: past, parserVersion: "test", payloadHash: "hash",
+      },
+    } })}\n`).join(""));
 
   const subscriptions: MarketSubscription[] = Array.from({ length: marketCount }, (_, index) => ({
     source: "polymarket",
@@ -186,7 +332,6 @@ try {
     },
     fetchImpl: async () => new Response("[]", { status: 503 }),
   });
-  const state = await loadFixtureState();
   let polls = 0;
   collector = await createCollector({
     env: {
@@ -256,8 +401,9 @@ try {
   const probe = (async () => {
     while (probing) {
       const began = performance.now();
-      await fetch(`http://127.0.0.1:${port}/api/health`).then((response) => response.text());
-      healthMs.push(performance.now() - began);
+      const answered = await fetch(`http://127.0.0.1:${port}/api/health`)
+        .then((response) => response.text()).then(() => true, () => false);
+      healthMs.push(answered ? performance.now() - began : Infinity);
       await sleep(100);
     }
   })();
@@ -269,7 +415,7 @@ try {
   const began = performance.now();
   let sent = 0;
   let fightStarted = false;
-  let roundEnded = false;
+  let roundsEnded = 0;
   let narrowed = false;
   let active = marketCount;
   while (performance.now() - began < seconds * 1_000) {
@@ -279,9 +425,10 @@ try {
       fightStarted = true;
       collector.eventBus.emit({ type: "FIGHT_STARTED", boutId: "card-1", detectedAt });
     }
-    if (!roundEnded && progress > 0.6) {
-      roundEnded = true;
-      collector.eventBus.emit({ type: "ROUND_ENDED", boutId: "card-1", round: 1, detectedAt, confirmation: "period_transition" });
+    // The last round ends at 60% of the run, before the market list is cut.
+    if (roundsEnded < roundCount && progress > 0.3 + (0.3 * (roundsEnded + 1)) / roundCount) {
+      roundsEnded += 1;
+      collector.eventBus.emit({ type: "ROUND_ENDED", boutId: "card-1", round: roundsEnded, detectedAt, confirmation: "period_transition" });
     }
     if (!narrowed && progress > 0.8) {
       // The stream is cut to half the card while messages are still queued.
@@ -339,6 +486,7 @@ try {
     healthMaxMs: +healthMax.toFixed(1),
     eventLoopMaxMs: +(loop.max / 1e6).toFixed(1),
     heapMb: +heapMb.toFixed(0),
+    memoryMb: +(process.memoryUsage().rss / 1_048_576).toFixed(0),
     freshnessRowsAdded: freshRows - freshness,
     marketsStuckStale: stale,
     marketsNotSaved: unsaved,
