@@ -34,6 +34,11 @@ import type {
 
 export const PAST_ROUNDS_DATABASE_URL =
   "https://github.com/Jadevit/fight-canon-db/releases/latest/download/canon.db";
+/**
+ * The outside database was a one-time import, by the owner's choice. Events
+ * from this date on use only what ESPN provides.
+ */
+const OUTSIDE_IMPORT_ENDS = Date.parse("2026-12-22T00:00:00Z");
 const DOWNLOAD_PREFIX = "past-rounds-download-";
 const MAX_DOWNLOAD_BYTES = 600 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 20 * 60_000;
@@ -311,7 +316,7 @@ export class PastEventWorker {
     const wanted = this.options.db.select({ id: events.id, startsAt: events.startTime })
       .from(events).where(isNotNull(events.archivedAt)).all()
       .filter((event) =>
-        Number.isFinite(Date.parse(event.startsAt ?? "")) &&
+        Date.parse(event.startsAt ?? "") < OUTSIDE_IMPORT_ENDS &&
         this.isDue(`rounds:${event.id}`, event.startsAt!) &&
         (this.attempts[`records:${event.id}`] === undefined ||
           boutsMissingRounds(this.options.db, event.id).length > 0)

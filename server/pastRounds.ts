@@ -215,7 +215,8 @@ export function matchPastFight(
  * the fights listed before it, and the official total minus those since. When
  * they do not, or when they are more than a fight away from ESPN (a sign that
  * the database split or mixed up two people), use ESPN's record today minus
- * the results since. ESPN omits no-contests, so those always come from here.
+ * the results since. No-contests are left out, because ESPN omits them and
+ * every other record in the app comes from ESPN.
  */
 export function recordBeforeFight(
   fighter: Pick<PastFighter, "before" | "since" | "total">,
@@ -241,7 +242,7 @@ export function recordBeforeFight(
     wins: chosen.wins,
     losses: chosen.losses,
     draws: chosen.draws,
-    noContests: before.noContests,
+    noContests: 0,
   };
 }
 

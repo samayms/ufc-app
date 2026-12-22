@@ -242,6 +242,23 @@ describe("PastEventWorker", () => {
     expect(getCard).not.toHaveBeenCalled();
   });
 
+  it("uses only ESPN for events after the one-time import", async () => {
+    const later = "2027-01-16T22:00Z";
+    const { db, worker, fetchImpl } = setup({
+      now: () => new Date("2027-01-20T12:00:00Z"),
+      currentEvent: () => ({ id: "next", startsAt: "2027-02-06T22:00Z" }),
+      scheduleSource: {
+        listUpcomingEvents: async () => [
+          { eventId: "e1", name: "Later", startsAt: later, status: "completed" },
+        ],
+        getCard: async () => ({ ...card(), startsAt: later }),
+      },
+    });
+    expect((await worker.runOnce()).archived).toEqual(["e1"]);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(db.select().from(schema.roundStats).all()).toEqual([]);
+  });
+
   it("does no work around a live event", async () => {
     const { worker, fetchImpl, getCard } = setup({
       currentEvent: () => ({ id: "next", startsAt: "2026-12-21T10:00:00Z" }),
@@ -298,7 +315,7 @@ describe("fight-time records", () => {
     await worker.runOnce();
     const { red, blue } = (await loadArchivedEvent(db, "e1"))!.event.bouts[0]!.fighters;
     expect(red.record).toEqual(record(1, 0));
-    expect(blue.record).toEqual(record(0, 0, 0, 1));
+    expect(blue.record).toEqual(record(0, 0));
     expect(getCard).toHaveBeenCalledTimes(1);
   });
 
@@ -322,8 +339,8 @@ describe("fight-time records", () => {
     expect(recordBeforeFight({ before: record(28, 4), since: record(1, 0), total: record(29, 4) }, record(29, 4))).toEqual(record(28, 4));
     // Ketlen Vieira: the official total misses a loss that ESPN counts.
     expect(recordBeforeFight({ before: record(15, 5), since: record(1, 1), total: record(16, 5) }, record(16, 6))).toEqual(record(15, 5));
-    // Brian Ortega: ESPN leaves out his no-contest.
-    expect(recordBeforeFight({ before: record(16, 5, 0, 1), since: record(0, 1), total: record(16, 6, 0, 1) }, record(16, 6))).toEqual(record(16, 5, 0, 1));
+    // Brian Ortega: his no-contest is left out, as ESPN does.
+    expect(recordBeforeFight({ before: record(16, 5, 0, 1), since: record(0, 1), total: record(16, 6, 0, 1) }, record(16, 6))).toEqual(record(16, 5));
     // Anthony Romero: the database splits him into two people.
     expect(recordBeforeFight({ before: record(7, 2, 0, 1), since: record(0, 1), total: record(7, 3, 0, 1) }, record(12, 3))).toMatchObject({ wins: 12, losses: 2 });
     expect(recordBeforeFight({ before: record(1, 0), since: record(3, 0), total: record(1, 0) }, record(1, 0))).toBeUndefined();
