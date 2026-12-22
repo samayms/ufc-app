@@ -29,6 +29,9 @@ export const SHERDOG_LIVE_BLOG_CHECKPOINT_OFFSETS_MS = [
 export const SHERDOG_LIVE_BLOG_MAX_ATTEMPTS =
   SHERDOG_LIVE_BLOG_CHECKPOINT_OFFSETS_MS.length;
 
+/** Node fires a timer longer than about 24.8 days immediately. */
+const MAX_TIMER_DELAY_MS = 2_147_000_000;
+
 /** Every bounded discovery checkpoint, ascending from T-2h through T+2h. */
 export function sherdogLiveBlogCheckpoints(startsAt: string): Date[] {
   const startMs = new Date(startsAt).getTime();
@@ -143,11 +146,17 @@ export class SherdogLiveBlogWatcher {
         `Sherdog attempted checkpoint count must be 0-${SHERDOG_LIVE_BLOG_MAX_ATTEMPTS}`,
       );
     }
-    this.attemptedCount = attemptedCount;
+    this.clock = options.clock ?? { now: () => Date.now() };
+    // A checkpoint still ahead cannot have been used, whatever was saved.
+    const now = this.clock.now();
+    this.attemptedCount = Math.min(
+      attemptedCount,
+      sherdogLiveBlogCheckpoints(options.startsAt)
+        .filter((checkpoint) => checkpoint.getTime() <= now).length,
+    );
     this.onAttempted = options.onAttempted;
     this.onCheckpointFailed = options.onCheckpointFailed;
     this.onExhausted = options.onExhausted;
-    this.clock = options.clock ?? { now: () => Date.now() };
     this.timer =
       options.timer ??
       ({
@@ -198,11 +207,15 @@ export class SherdogLiveBlogWatcher {
     }
     this.handle = this.timer.setTimeout(() => {
       this.handle = undefined;
+      if (delayMs > MAX_TIMER_DELAY_MS) {
+        this.armNext();
+        return;
+      }
       const run = this.runCheckpoint().finally(() => {
         if (this.activeRun === run) this.activeRun = undefined;
       });
       this.activeRun = run;
-    }, delayMs);
+    }, Math.min(delayMs, MAX_TIMER_DELAY_MS));
   }
 
   private async runCheckpoint(): Promise<void> {

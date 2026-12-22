@@ -167,6 +167,38 @@ describe("msUntilNextSherdogLiveBlogCheckpoint", () => {
 });
 
 describe("SherdogLiveBlogWatcher", () => {
+  it("waits for a card more than 24.8 days away, the longest Node timer", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const time = new ManualTime(Date.parse(startsAt) - 26 * day);
+    // Node fires a longer timer after 1ms, so model that here.
+    const arm = time.setTimeout.bind(time);
+    time.setTimeout = (callback, delayMs) => arm(callback, delayMs > 2 ** 31 - 1 ? 1 : delayMs);
+    const discover = vi.fn(async () => undefined);
+    const watcher = new SherdogLiveBlogWatcher({
+      target, startsAt, discoverOptions: {} as never, onFound: vi.fn(), discover, clock: time, timer: time,
+    });
+    watcher.start();
+    await time.advance(1);
+    await time.advance(25 * day);
+    expect(discover).not.toHaveBeenCalled();
+    await time.advance(day - 2 * 60 * 60 * 1000);
+    expect(discover).toHaveBeenCalledTimes(1);
+    watcher.stop();
+  });
+
+  it("ignores a saved attempt count for checkpoints that are still ahead", async () => {
+    const time = new ManualTime(Date.parse(startsAt) - 3 * 60 * 60 * 1000);
+    const discover = vi.fn(async () => undefined);
+    const watcher = new SherdogLiveBlogWatcher({
+      target, startsAt, discoverOptions: {} as never, onFound: vi.fn(), discover, clock: time, timer: time,
+      attemptedCount: SHERDOG_LIVE_BLOG_MAX_ATTEMPTS,
+    });
+    watcher.start();
+    await time.advance(60 * 60 * 1000);
+    expect(discover).toHaveBeenCalledTimes(1);
+    watcher.stop();
+  });
+
   it("arms the first checkpoint at T-2h", () => {
     const time = new ManualTime(Date.parse("2026-08-01T10:00:00.000Z"));
     const discover = vi.fn(async () => undefined);
